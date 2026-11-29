@@ -737,6 +737,27 @@ func cursorRefreshSelfTest() throws -> Int {
     run(before:nil);try expect(!ready,"unknown metadata cannot reveal")
     return passed
 }
+func cursorGlideSelfTest() throws -> Int {
+    let start=CGPoint(x:100,y:80),end=CGPoint(x:500,y:280)
+    let movement=WhaleOverlay.Glide(start:start,end:end,began:10,duration:0.2)
+    let middle=movement.position(at:10.05)
+    let retargeted=WhaleOverlay.Glide(start:middle,end:start,began:10.05,duration:0.1)
+    let checks=[
+        movement.position(at:9)==start,
+        movement.position(at:10)==start,
+        middle.x>start.x&&middle.x<start.x+(end.x-start.x)/4&&middle.y>start.y&&middle.y<start.y+(end.y-start.y)/4,
+        abs(movement.position(at:10.1).x-(start.x+end.x)/2)<0.001,
+        movement.position(at:10.15).x>start.x+(end.x-start.x)*0.75,
+        WhaleOverlay.Glide.corridor(from:start,to:end,size:64,inside:CGRect(x:0,y:0,width:800,height:600),screens:[CGRect(x:0,y:0,width:800,height:600)]) != nil,
+        WhaleOverlay.Glide.corridor(from:start,to:end,size:64,inside:CGRect(x:0,y:0,width:800,height:600),screens:[CGRect(x:0,y:0,width:300,height:600),CGRect(x:300,y:0,width:500,height:600)]) == nil,
+        WhaleOverlay.Glide.corridor(from:CGPoint(x:1,y:1),to:end,size:64,inside:CGRect(x:0,y:0,width:800,height:600),screens:[CGRect(x:0,y:0,width:800,height:600)]) == nil,
+        movement.position(at:11)==end,
+        retargeted.position(at:10.05)==middle,
+        retargeted.position(at:11)==start
+    ]
+    guard checks.allSatisfy({$0}) else {throw NativeError("self_test_failed","cursor glide bounds and retargeting")}
+    return checks.count
+}
 private final class CursorPanel:NSPanel {
     override var canBecomeKey:Bool {false}
     override var canBecomeMain:Bool {false}
@@ -763,13 +784,76 @@ final class WhaleOverlay {
         let stillAllowed:()->Bool
     }
     private var target:Target?
+    fileprivate struct Glide {
+        let start:CGPoint
+        let end:CGPoint
+        let began:CFTimeInterval
+        let duration:CFTimeInterval
+        // One fixed, fully verified render corridor, never a desktop-wide
+        // animation surface. Both complete sprites must fit on one display.
+        static func corridor(from start:CGPoint,to end:CGPoint,size:Double,inside frame:CGRect,screens:[CGRect])->CGRect? {
+            guard let a=CursorVisibility.panelFrame(point:start,size:size),
+                  let b=CursorVisibility.panelFrame(point:end,size:size) else {return nil}
+            // WindowServer reports whole-point rectangles. Round outward
+            // before validation, so the actual window and its checked region
+            // stay identical at fractional AX control centres.
+            let union=a.union(b).integral
+            guard CursorVisibility.valid(union),frame.contains(union),
+                  screens.contains(where:{$0.contains(union)}),
+                  union.width*union.height<=1_800_000 else {return nil}
+            return union
+        }
+        func position(at now:CFTimeInterval)->CGPoint {
+            let t=min(1,max(0,(now-began)/duration))
+            // Continuous acceleration/deceleration. Unlike the old strong
+            // ease-out, there is no large jump followed by a long tail.
+            let progress=t*t*(3-2*t)
+            return CGPoint(x:start.x+(end.x-start.x)*progress,y:start.y+(end.y-start.y)*progress)
+        }
+    }
+    private struct LayerMotion {
+        let movement:Glide
+        let corridor:CGRect
+        let surface:CGRect
+        let yFlipped:Bool
+    }
+    private var pendingGlide:Glide?
+    private var layerMotion:LayerMotion?
+    private let motionKey="minke.cursor.compositor.position"
+    private var lastPresentedPoint:CGPoint?
+    private func stopGlide() {
+        pendingGlide=nil;layerMotion=nil
+        whale.layer?.removeAnimation(forKey:motionKey)
+    }
+    private func presentedPoint()->CGPoint? {
+        guard let motion=layerMotion,let layer=whale.layer else {return lastPresentedPoint}
+        if let shown=layer.presentation() {
+            let dx=shown.position.x-layer.position.x,dy=shown.position.y-layer.position.y
+            return CGPoint(x:motion.movement.end.x+dx,y:motion.movement.end.y+(motion.yFlipped ? dy : -dy))
+        }
+        return CACurrentMediaTime()>=motion.movement.began+motion.movement.duration ? motion.movement.end:motion.movement.start
+    }
+    private func startGlide(from point:CGPoint,to end:CGPoint) {
+        let d=hypot(end.x-point.x,end.y-point.y)
+        guard d>=4 else {return}
+        pendingGlide=Glide(start:point,end:end,began:0,duration:min(0.280,max(0.180,0.160+Double(d)*0.00025)))
+    }
+    private func canvasCandidate(inside frame:CGRect,screen:CGRect,containing sprite:CGRect)->CGRect? {
+        // Inward rounding never creates extra visible territory.
+        let r=frame.intersection(screen)
+        let x=ceil(r.minX),y=ceil(r.minY),right=floor(r.maxX),bottom=floor(r.maxY)
+        let canvas=CGRect(x:x,y:y,width:right-x,height:bottom-y)
+        guard CursorVisibility.valid(canvas),canvas.contains(sprite),
+              canvas.width*canvas.height<=1_800_000 else {return nil}
+        return canvas
+    }
     private var hideWork:DispatchWorkItem?
     private var lifecycle=CursorPresentationLifecycle()
     private var timer:Timer?
     private var workspaceObservers:[NSObjectProtocol]=[]
     private var screenObserver:NSObjectProtocol?
     private var lastCheck="not-presented"
-    var diagnostics:[String:Any] {["visible":panel.isVisible && panel.alphaValue>0,"size":size,"phase":whale.phase,"lastCheck":lastCheck]}
+    var diagnostics:[String:Any] {["visible":panel.isVisible && panel.alphaValue>0,"size":size,"phase":whale.phase,"lastCheck":lastCheck,"motionEngine":"core-animation","moving":layerMotion != nil]}
     init() {
         panel=CursorPanel(contentRect:NSRect(x:0,y:0,width:28,height:28),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         panel.isOpaque=false;panel.alphaValue=0;panel.backgroundColor = .clear;panel.hasShadow=false;panel.ignoresMouseEvents=true;panel.hidesOnDeactivate=false
@@ -786,6 +870,7 @@ final class WhaleOverlay {
         }
         workspaceObservers.append(center.addObserver(forName:NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main) { [weak self] _ in
             // Invalidate the displayed sample now; a later tick may conservatively revalidate.
+            self?.stopGlide();self?.lastPresentedPoint=nil
             self?.panel.orderOut(nil);self?.whale.presentationVisible=false
         })
         screenObserver=NotificationCenter.default.addObserver(forName:NSApplication.didChangeScreenParametersNotification,object:nil,queue:.main) { [weak self] _ in self?.hide() }
@@ -796,6 +881,95 @@ final class WhaleOverlay {
         guard let raw=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] else {return nil}
         return CursorWindowMetadata.decode(raw,until:windowID)
     }
+    // The compositor owns every intermediate position. The existing periodic
+    // refresh checks the whole render corridor, not each animation frame.
+    // Unknown occlusion, target changes or a new owner cancel the animation.
+    private func refreshLayerMotion(target:Target,layout:CursorDisplayLayout,token:CursorPresentationToken)->Bool {
+        guard let proposed=layerMotion?.movement ?? pendingGlide else {return false}
+        let now=CACurrentMediaTime()
+        let active=layerMotion
+        func reject(_ reason:String)->Bool {
+            if active != nil {hide();lastCheck=reason;return true}
+            stopGlide();return false
+        }
+        if configuration.reducedMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ||
+            (active != nil && now>=proposed.began+proposed.duration+0.024) {
+            stopGlide();lastPresentedPoint=proposed.end;return false
+        }
+        guard panel.isVisible,panel.alphaValue>0,
+              let corridor=Glide.corridor(from:proposed.start,to:proposed.end,size:size,inside:target.frame,screens:layout.cgScreenFrames),
+              let windows=windowGeometry(until:target.windowID),
+              let live=windows.last,live.id==target.windowID,live.pid==target.pid,
+              CursorVisibility.matching(live.frame,target.frame) else {
+            return reject("motion-target-geometry-changed")
+        }
+        if mode=="companion",let resolve=target.livePoint {
+            guard let point=resolve() else {hide();lastCheck="motion-control-not-visible";return true}
+            if hypot(point.x-proposed.end.x,point.y-proposed.end.y)>0.5 {
+                stopGlide();lastPresentedPoint=nil;return false
+            }
+        }
+        let pid=ProcessInfo.processInfo.processIdentifier
+        let own=windows.filter{$0.pid==pid && $0.layer==Int(panel.level.rawValue)}
+        guard own.count==1,let overlay=own.first,overlay.onScreen,overlay.alpha>0 else {
+            return reject("motion-overlay-not-listed")
+        }
+        let desktopIDs=Set(windows.dropLast().filter{CursorVisibility.desktopSurface($0,screens:layout.cgScreenFrames)}.map{$0.id})
+        let midpoint=CGPoint(x:(proposed.start.x+proposed.end.x)/2,y:(proposed.start.y+proposed.end.y)/2)
+        let current=active == nil ? proposed.start : (presentedPoint() ?? proposed.start)
+        // Preserve the existing exception for recognized screen-sized system
+        // surfaces only after exact AX hits along the bounded movement.
+        let filtered = !desktopIDs.isEmpty &&
+            target.hitBelongsToWindow(current) && target.hitBelongsToWindow(proposed.end) &&
+            (active != nil || target.hitBelongsToWindow(midpoint))
+            ? windows.filter{!desktopIDs.contains($0.id)}:windows
+        func denial(_ rect:CGRect)->String? {
+            CursorVisibility.denialReason(windows:filtered,pid:target.pid,windowID:target.windowID,expectedFrame:target.frame,panel:rect,screens:layout.cgScreenFrames,overlayID:overlay.id,overlayPID:pid)
+        }
+        if let reason=denial(corridor) ?? denial(overlay.frame) {return reject("motion-"+reason)}
+        guard lifecycle.acceptsHide(token),target.stillAllowed() else {hide();return true}
+        if let active {
+            guard CursorVisibility.matching(active.corridor,corridor),
+                  CursorVisibility.matching(overlay.frame,active.surface) else {hide();lastCheck="motion-windowserver-frame-changed";return true}
+            // No setFrame, redraw or layer mutation on an animation tick.
+            lastPresentedPoint=presentedPoint()
+            lastCheck="compositor-moving"
+            return true
+        }
+        // Use the already-verified stationary canvas whenever possible. A
+        // WindowServer resize at animation start can otherwise delay the
+        // first rendered frame even when the layer animation is accelerated.
+        let surface=overlay.frame.contains(corridor) ? overlay.frame:corridor
+        guard let endDrawing=CursorVisibility.panelFrame(point:proposed.end,size:size),
+              let origin=layout.cocoaOrigin(forCGPanel:surface),let layer=whale.layer else {
+            stopGlide();return false
+        }
+        // Keep the already-visible panel at its existing level. It is expanded
+        // once into the verified region, and shrunk to the target on settle.
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        let desired=NSRect(origin:origin,size:surface.size)
+        if panel.frame != desired {panel.setFrame(desired,display:false,animate:false)}
+        whale.frame=NSRect(x:endDrawing.minX-surface.minX,y:surface.maxY-endDrawing.maxY,width:endDrawing.width,height:endDrawing.height)
+        clipView.layoutSubtreeIfNeeded()
+        whale.displayIfNeeded()
+        let destination=layer.position
+        let flipped=layer.superlayer?.isGeometryFlipped ?? false
+        let deltaY=proposed.start.y-proposed.end.y
+        let source=CGPoint(x:destination.x+proposed.start.x-proposed.end.x,y:destination.y+(flipped ? deltaY : -deltaY))
+        let began=CACurrentMediaTime()
+        let move=CABasicAnimation(keyPath:"position")
+        move.fromValue=NSValue(point:source);move.toValue=NSValue(point:destination)
+        move.duration=proposed.duration;move.timingFunction=CAMediaTimingFunction(controlPoints:1.0/3,0,2.0/3,1)
+        // Let Core Animation start at its actual render transaction instead of
+        // advancing the animation clock while the window is being prepared.
+        move.fillMode = .backwards
+        layer.add(move,forKey:motionKey)
+        layerMotion=LayerMotion(movement:Glide(start:proposed.start,end:proposed.end,began:began,duration:proposed.duration),corridor:corridor,surface:surface,yFlipped:flipped)
+        pendingGlide=nil
+        CATransaction.commit();CATransaction.flush()
+        lastPresentedPoint=proposed.start;lastCheck="compositor-moving"
+        return true
+    }
     private func refresh() {
         // Target-free explicit preview is not an action refresh and keeps its own timer.
         guard let target else {return}
@@ -804,6 +978,7 @@ final class WhaleOverlay {
         guard let app=NSRunningApplication(processIdentifier:target.pid),!app.isTerminated,!app.isHidden,
               let started=processStartIdentity(for:app),
               app.bundleIdentifier==target.bundle || applicationOwningWindow(target.windowID,bundle:target.bundle) != nil else {
+            stopGlide();lastPresentedPoint=nil
             panel.orderOut(nil);whale.presentationVisible=false;lastCheck="owner-unavailable";return
         }
         guard started==target.processStart else {hide();return}
@@ -811,11 +986,12 @@ final class WhaleOverlay {
         // This does not make OS queries or subsequent WindowServer operations atomic.
         let screenFrames=NSScreen.screens.map {$0.frame}
         guard let layout=CursorDisplayLayout(cocoaScreenFrames:screenFrames),
-              let origin=layout.cocoaOrigin(forCGPanel:target.panelFrame) else {
+              layout.cocoaOrigin(forCGPanel:target.panelFrame) != nil else {
             if lifecycle.acceptsHide(token) {hide()};return
         }
         let screens=layout.cgScreenFrames
         let ownPID=ProcessInfo.processInfo.processIdentifier
+        if refreshLayerMotion(target:target,layout:layout,token:token) {return}
         // AppKit windowNumber and WindowServer CGWindowID are distinct namespaces.
         // This helper owns one normal-level panel; refuse ambiguous ownership.
         func ownIdentifier(_ windows:[CursorWindowGeometry])->CGWindowID? {
@@ -824,6 +1000,7 @@ final class WhaleOverlay {
         }
         if mode == "companion" {
             func suppress(_ reason:String) {
+                stopGlide();lastPresentedPoint=nil
                 panel.orderOut(nil);whale.presentationVisible=false;lastCheck=reason
             }
             guard let windows=windowGeometry(until:target.windowID),let live=windows.last,
@@ -849,14 +1026,60 @@ final class WhaleOverlay {
             }.map{$0.frame}
             guard let clip=CursorVisibility.visibleSlice(preferred,tip:point,blockers:blockers) else {suppress("target-occluded");return}
             if let reason=CursorVisibility.denialReason(windows:filtered,pid:target.pid,windowID:target.windowID,expectedFrame:live.frame,panel:clip,screens:screens,overlayID:overlayID,overlayPID:ownPID){suppress(reason);return}
-            guard let position=layout.cocoaOrigin(forCGPanel:clip),lifecycle.acceptsHide(token),target.stillAllowed() else {hide();return}
+            let canvas=canvasCandidate(inside:live.frame,screen:screen,containing:clip).flatMap { candidate in
+                CursorVisibility.denialReason(windows:filtered,pid:target.pid,windowID:target.windowID,expectedFrame:live.frame,panel:candidate,screens:screens,overlayID:overlayID,overlayPID:ownPID)==nil ? candidate:nil
+            } ?? clip
+            guard let position=layout.cocoaOrigin(forCGPanel:canvas),lifecycle.acceptsHide(token),target.stillAllowed() else {hide();return}
             panel.level = .floating
-            setDrawing(size:clip.size,origin:CGPoint(x:drawing.minX-clip.minX,y:clip.maxY-drawing.maxY),extent:drawing.width)
+            setDrawing(size:canvas.size,origin:CGPoint(x:drawing.minX-canvas.minX,y:canvas.maxY-drawing.maxY),extent:drawing.width)
             if panel.frame.origin != position {panel.setFrameOrigin(position)}
             panel.alphaValue=1
             if !panel.isVisible {panel.orderFrontRegardless()}
             whale.presentationVisible=panel.isVisible
+            lastPresentedPoint=panel.isVisible ? point : nil
             lastCheck=clip==preferred ? "companion-at-target":"companion-partially-visible"
+            return
+        }
+        // Clean mode retains its normal-level, fully visible-window policy.
+        let displayedPoint=target.originalPoint
+        var displayFrame=target.panelFrame
+        let drawing=CursorVisibility.drawingFrame(point:displayedPoint,size:size,inside:target.frame)
+        guard let drawing else {hide();return}
+        func cleanSample()->[CursorWindowGeometry]? {
+            guard let sample=windowGeometry(until:target.windowID) else {return nil}
+            // Match companion's handling of known screen-sized system
+            // surfaces, and require exact AX window hits at BOTH tips.
+            let desktopIDs=Set(sample.dropLast().filter{CursorVisibility.desktopSurface($0,screens:screens)}.map{$0.id})
+            guard !desktopIDs.isEmpty,target.hitBelongsToWindow(target.originalPoint),
+                  displayedPoint==target.originalPoint || target.hitBelongsToWindow(displayedPoint) else {return sample}
+            return sample.filter{!desktopIDs.contains($0.id)}
+        }
+        func cleanDenial(_ windows:[CursorWindowGeometry],_ frame:CGRect)->String? {
+            CursorVisibility.denialReason(windows:windows,pid:target.pid,windowID:target.windowID,expectedFrame:target.frame,panel:frame,screens:screens,overlayID:ownIdentifier(windows) ?? 0,overlayPID:ownPID)
+        }
+        let firstSample=cleanSample()
+        if let windows=firstSample,let screen=screens.first(where:{$0.contains(target.originalPoint)}),
+           let canvas=canvasCandidate(inside:target.frame,screen:screen,containing:target.panelFrame),
+           cleanDenial(windows,canvas)==nil {displayFrame=canvas}
+        guard let origin=layout.cocoaOrigin(forCGPanel:displayFrame) else {hide();return}
+        var initialSampleAvailable=true
+        func positionClean() {
+            setDrawing(size:displayFrame.size,origin:CGPoint(x:drawing.minX-displayFrame.minX,y:displayFrame.maxY-drawing.maxY),extent:drawing.width)
+            if panel.frame.origin != origin {panel.setFrameOrigin(origin)}
+        }
+        if panel.isVisible,panel.alphaValue>0,lastPresentedPoint != nil {
+            // An already-revealed normal-level panel can move without ordering
+            // or attempting a new reveal. Verify both its observed current
+            // rectangle and the proposed one before changing its position.
+            guard let windows=firstSample,let id=ownIdentifier(windows),
+                  let own=windows.first(where:{$0.id==id&&$0.pid==ownPID&&$0.alpha>0}),
+                  cleanDenial(windows,own.frame)==nil,
+                  cleanDenial(windows,target.panelFrame)==nil,
+                  cleanDenial(windows,displayFrame)==nil,
+                  lifecycle.acceptsHide(token),target.stillAllowed() else {hide();return}
+            positionClean()
+            lastPresentedPoint=displayedPoint
+            lastCheck="verified-visible-region"
             return
         }
         var orderedThisCycle=false,sawMetadata=false
@@ -864,14 +1087,20 @@ final class WhaleOverlay {
         let verified=CursorRefreshCycle.execute(
             ownsPresentation:{self.lifecycle.acceptsHide(token)},
             stillAllowed:target.stillAllowed,
-            sample:{let sample=self.windowGeometry(until:target.windowID);sawMetadata = sample != nil;return sample},
-            permitted:{let reason=CursorVisibility.denialReason(windows:$0,pid:target.pid,windowID:target.windowID,expectedFrame:target.frame,panel:target.panelFrame,screens:screens,overlayID:ownIdentifier($0) ?? 0,overlayPID:ownPID);denial=reason ?? "geometry-verified";return reason==nil},
+            sample:{
+                let sample=initialSampleAvailable ? firstSample:cleanSample()
+                initialSampleAvailable=false;sawMetadata=sample != nil;return sample
+            },
+            permitted:{ windows in
+                let rejected=cleanDenial(windows,target.panelFrame) ?? cleanDenial(windows,displayFrame)
+                denial=rejected ?? "geometry-verified";return rejected==nil
+            },
             containsOverlay:{windows in
                 guard let id=ownIdentifier(windows) else {return false}
-                return windows.contains{$0.id==id && $0.onScreen && CursorVisibility.matching($0.frame,target.panelFrame)}
+                return windows.contains{$0.id==id && $0.onScreen && CursorVisibility.matching($0.frame,displayFrame)}
             },
             isVisible:{self.panel.isVisible},
-            position:{self.panel.setFrameOrigin(origin)},
+            position:positionClean,
             // Stage invisibly at normal level, never a floating/always-top level.
             order:{
                 self.panel.alphaValue=0;orderedThisCycle=true
@@ -889,7 +1118,11 @@ final class WhaleOverlay {
             guard lifecycle.acceptsHide(token) else {return}
             guard target.stillAllowed() else {hide();return}
             lastCheck="verified-visible-region"
-        } else {lastCheck=orderedThisCycle ? "awaiting-window-server" : (sawMetadata ? denial : "metadata-unavailable")}
+            lastPresentedPoint=displayedPoint
+        } else {
+            stopGlide();lastPresentedPoint=nil
+            lastCheck=orderedThisCycle ? "awaiting-window-server" : (sawMetadata ? denial : "metadata-unavailable")
+        }
         whale.presentationVisible=verified && panel.isVisible && panel.alphaValue>0
 
     }
@@ -911,19 +1144,31 @@ final class WhaleOverlay {
     }
     private func setDrawing(size:NSSize,origin:CGPoint,extent:CGFloat) {
         if clipView.bounds.size != size {panel.setContentSize(size)}
-        whale.frame=NSRect(origin:origin,size:NSSize(width:extent,height:extent))
+        let frame=NSRect(origin:origin,size:NSSize(width:extent,height:extent))
+        if whale.frame != frame {whale.frame=frame}
     }
     func show(point:CGPoint,state:String,actionID:UUID,pid:pid_t,bundle:String,processStart:ProcessStartIdentity?,windowID:CGWindowID,frame:CGRect,livePoint:(()->CGPoint?)?,hitBelongsToWindow:@escaping (CGPoint)->Bool,stillAllowed:@escaping ()->Bool) {
-        hide()
-        guard mode != "hidden" else {lastCheck="mode-hidden";return}
-        guard let processStart else {lastCheck="process-identity-unavailable";return}
-        guard let drawing=CursorVisibility.drawingFrame(point:point,size:size,inside:frame) else {lastCheck="invalid-geometry";return}
+        let previous:CGPoint?
+        if mode != "hidden",!configuration.reducedMotion,!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+           let old=target,old.pid==pid,old.bundle==bundle,old.processStart==processStart,old.windowID==windowID,
+           CursorVisibility.matching(old.frame,frame),panel.isVisible,panel.alphaValue>0,old.stillAllowed() {
+            previous=presentedPoint()
+        }else{previous=nil}
+        if previous != nil {
+            // Retarget the already visible panel synchronously, without a
+            // hide/order cycle. The new point is validated before positioning.
+            stopGlide();lifecycle.clear();hideWork?.cancel();hideWork=nil;target=nil
+        } else {hide()}
+        guard mode != "hidden" else {hide();lastCheck="mode-hidden";return}
+        guard let processStart else {hide();lastCheck="process-identity-unavailable";return}
+        guard let drawing=CursorVisibility.drawingFrame(point:point,size:size,inside:frame) else {hide();lastCheck="invalid-geometry";return}
         let bounds=drawing.intersection(frame)
-        guard CursorVisibility.valid(bounds) else {lastCheck="outside-target";return}
-        setDrawing(size:bounds.size,origin:CGPoint(x:drawing.minX-bounds.minX,y:bounds.maxY-drawing.maxY),extent:drawing.width)
-        guard stillAllowed() else {lastCheck="cancelled";return}
+        guard CursorVisibility.valid(bounds) else {hide();lastCheck="outside-target";return}
+        if previous==nil {setDrawing(size:bounds.size,origin:CGPoint(x:drawing.minX-bounds.minX,y:bounds.maxY-drawing.maxY),extent:drawing.width)}
+        guard stillAllowed() else {hide();lastCheck="cancelled";return}
         lifecycle.begin(.action(actionID))
         target=Target(pid:pid,bundle:bundle,processStart:processStart,windowID:windowID,frame:frame,panelFrame:bounds,originalPoint:point,livePoint:livePoint,hitBelongsToWindow:hitBelongsToWindow,stillAllowed:stillAllowed)
+        if let previous {startGlide(from:previous,to:point)}
         whale.phase=state;whale.needsDisplay=true;refresh()
     }
     func browserActivity(check:() throws -> Void) throws {
@@ -983,7 +1228,7 @@ final class WhaleOverlay {
             scheduleHide:{self.scheduleHide(after:$0)})
     }
     func paused() {whale.phase="paused";whale.needsDisplay=true;hide()}
-    func hide() {lifecycle.clear();hideWork?.cancel();hideWork=nil;panel.alphaValue=0;panel.orderOut(nil);whale.presentationVisible=false;target=nil;lastCheck="hidden"}
+    func hide() {stopGlide();lastPresentedPoint=nil;lifecycle.clear();hideWork?.cancel();hideWork=nil;panel.alphaValue=0;panel.orderOut(nil);whale.presentationVisible=false;target=nil;lastCheck="hidden"}
     deinit {
         timer?.invalidate()
         for observer in workspaceObservers {NSWorkspace.shared.notificationCenter.removeObserver(observer)}

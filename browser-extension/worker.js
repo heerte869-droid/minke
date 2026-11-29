@@ -51,7 +51,7 @@ async function png(variant){const k=variant==='mini'?'mini':'large';if(!imgs.has
 function visualSettings(raw){
   if(!raw||!['companion','clean','hidden'].includes(raw.mode))return null;
   return {mode:raw.mode,variant:raw.variant==='mini'?'mini':'large',
-    size:Math.max(20,Math.min(128,Number(raw.size)||28)),hold:Math.max(300,Math.min(15000,Number(raw.hold)||1800))};
+    size:Math.max(20,Math.min(128,Number(raw.size)||28)),hold:Math.max(300,Math.min(15000,Number(raw.hold)||1800)),reducedMotion:raw.reducedMotion===true};
 }
 function updateVisual(owner,raw){
   const settings=visualSettings(raw);
@@ -170,7 +170,7 @@ async function execute(m,port){
   activity={at:Date.now(),id:m.id,label:['observe','verifyPlayback'].includes(m.op)?'正在浏览':'正在操作'};
   const input={...m.args,callId:m.id,shareKey:target.key,tabActive:meta.active,op:m.op==='openLinkTab'?'follow':m.op,deadline:m.deadline,origin:new URL(meta.url).origin};
   if(!['observe','verifyPlayback','navigate'].includes(m.op)&&m.args.showCursor){
-    updateVisual(owner,{mode:m.args.cursorMode||owner.visual?.mode||'clean',variant:m.args.variant,size:m.args.size,hold:m.args.cursorHold});
+    updateVisual(owner,{mode:m.args.cursorMode||owner.visual?.mode||'clean',variant:m.args.variant,size:m.args.size,hold:m.args.cursorHold,reducedMotion:m.args.reducedMotion??owner.visual?.reducedMotion});
     await prepareLayer(owner,meta).catch(()=>{});
   }
   const tabId=Number(meta.tabId);

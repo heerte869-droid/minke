@@ -19,6 +19,12 @@ WHALE_TEST_VIDEO=/path/to/local-film.mp4 WHALE_FORM_ARTIFACTS=/path/to/results n
 
 0.4.0 已在 Apple Silicon macOS、DSH 0.2.2-rc.3 / rc.5 的测试环境构建和回归。此前双扩展的日常桌面采样记录不计入此单扩展版的验收。
 
+## 原生光标动效（0.4.18）
+
+在同一临时 Mac App 中，以 64pt 光标依次观察文本框和按钮的实际操作落点。仅采集独立 helper 的光标窗口，在固定坐标区域记录 ScreenCaptureKit 完成帧；不是从插值公式推算帧数。该次同场景采样中，0.4.17 的起步位置间隔约 117 ms，0.4.18 两种模式的最长移动区间采样间隔约 33 ms，其余多数约 16.7 ms。实际效果见 [原速对照视频](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/Minke-native-motion-60fps.mp4)。不代表所有硬件与场景都能持续满帧。
+
+开发用采样器为 `scripts/fixture-overlay-render-probe.swift`，仅接受对应的测试 helper 和 disposable fixture 窗口，不请求录屏授权。可见性、跨屏和生命周期的纯原生回归通过 `test/cursor-policy.test.mjs` 执行。
+
 <a id="build"></a>
 ## 在 macOS 从源码构建
 

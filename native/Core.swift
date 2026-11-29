@@ -747,6 +747,8 @@ func coreSelfTest() throws -> [String:Any] {
     try expect(completedUps==1,"paused release cannot post an additional up")
     let stamps=Dictionary(uniqueKeysWithValues:SkyLightBridge.stamps(pid:42,window:77,group:9,phase:3,button:0,count:2))
     try expect(stamps[40]==42 && stamps[51]==77 && stamps[91]==77 && stamps[92]==77 && stamps[58]==9,"private exact PID/window routing plan")
+    let coreAssertions=passed
+    let glideAssertions=try cursorGlideSelfTest();passed+=glideAssertions
     let identityAssertions=try axIdentitySelfTest();passed+=identityAssertions
     let interruptionAssertions=try inputInterruptionSelfTest();passed+=interruptionAssertions
     let cursorAssertions=try cursorVisibilitySelfTest();passed+=cursorAssertions
@@ -757,5 +759,5 @@ func coreSelfTest() throws -> [String:Any] {
     let layoutAssertions=try cursorLayoutSelfTest();passed+=layoutAssertions
     let metadataAssertions=try cursorMetadataSelfTest();passed+=metadataAssertions
     let admissionAssertions=try overlayAdmissionSelfTest();passed+=admissionAssertions
-    return ["passed":passed,"axIdentityAssertions":identityAssertions,"inputInterruptionAssertions":interruptionAssertions,"cursorAdmissionAssertions":admissionAssertions,"cursorPolicyAssertions":cursorAssertions,"cursorLifecycleAssertions":lifecycleAssertions,"cursorCompletionAssertions":completionAssertions,"cursorRefreshAssertions":refreshAssertions,"cursorConfigurationAssertions":configurationAssertions,"cursorLayoutAssertions":layoutAssertions,"cursorMetadataAssertions":metadataAssertions,"cursor":CursorCapability.descriptor,"guiActions":0,"permissionPrompts":0]
+    return ["passed":passed,"coreAssertions":coreAssertions,"cursorGlideAssertions":glideAssertions,"axIdentityAssertions":identityAssertions,"inputInterruptionAssertions":interruptionAssertions,"cursorAdmissionAssertions":admissionAssertions,"cursorPolicyAssertions":cursorAssertions,"cursorLifecycleAssertions":lifecycleAssertions,"cursorCompletionAssertions":completionAssertions,"cursorRefreshAssertions":refreshAssertions,"cursorConfigurationAssertions":configurationAssertions,"cursorLayoutAssertions":layoutAssertions,"cursorMetadataAssertions":metadataAssertions,"cursor":CursorCapability.descriptor,"guiActions":0,"permissionPrompts":0]
 }

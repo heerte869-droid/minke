@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-whale-computer",
-  "version": "0.4.15",
+  "version": "0.4.18",
   "private": true,
   "description": "Computer Use: native macOS and browser control for DSH, with explicit consent, verified observations and an optional decorated AI cursor.",
   "type": "module",
@@ -12,7 +12,7 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.bundle.js",
-    "./icon": "./assets/whale.svg",
+    "./icon": "./assets/minke.png",
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./api": "./lib/api.js",
@@ -32,6 +32,8 @@
     "docs",
     "scripts/setup.mjs",
     "README.md",
+    "README.en.md",
+    "CONTRIBUTING.md",
     "PROTOCOL.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
@@ -113,7 +115,7 @@
     "react-dom": "18.3.1",
     "@deepseek-ai/dsh-tool-executor-native": "0.2.2-rc.3"
   },
-  "icon": "./assets/whale.svg",
+  "icon": "./assets/minke.png",
   "packageManager": "pnpm@10.24.0",
   "publishConfig": {
     "executableFiles": [

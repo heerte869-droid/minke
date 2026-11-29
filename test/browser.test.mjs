@@ -123,10 +123,36 @@ test('real isolated headless Chrome: observe act verify and reject stale/protect
       return {dx:r.x+r.width*88/1254-x,dy:r.y+r.height*88/1254-y,clickDelta:Math.hypot(cx-x,cy-y),inert:marker.inert};
     });
     assert.ok(Math.hypot(offset.dx,offset.dy)<0.1 && offset.clickDelta<=Math.SQRT2 && offset.inert, JSON.stringify(offset));
+    // Observe the real rendered marker during a second action through the
+    // attached CDP adapter. Sample the transition concurrently, not after it
+    // has already settled.
+    const markerPoints = await page.evaluate(() => {
+      const tip = el => { const r=el.getBoundingClientRect(); return {x:r.left+r.width*88/1254,y:r.top+r.height*88/1254}; };
+      const r=document.querySelector('#message').getBoundingClientRect();
+      return {start:tip(document.querySelector('[data-whale-ai-pointer]')),end:{x:r.left+r.width/2,y:r.top+r.height/2}};
+    });
+    const trajectory=page.evaluate(async () => {
+      const points=[],until=performance.now()+650;
+      while(performance.now()<until){
+        await new Promise(requestAnimationFrame);
+        const marker=document.querySelector('[data-whale-ai-pointer]');
+        if(marker){const r=marker.getBoundingClientRect();points.push({x:r.left+r.width*88/1254,y:r.top+r.height*88/1254});}
+      }
+      return points;
+    });
+    const nextMessage=clicked.snapshot.tree.find(n=>n.title==='Message');
+    const moved=await adapter.action({tabId,snapshotId:clicked.snapshot.snapshotId,action:'setValue',ref:nextMessage.ref,
+      value:'第二个控件',cursor:{mode:'companion',size:30,hold:1800}});
+    const trace=await trajectory;
+    const {start,end}=markerPoints,distance=Math.hypot(end.x-start.x,end.y-start.y);
+    const near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    assert.ok(distance>10 && trace.some(p=>near(p,start)>1 && near(p,end)>1 && near(p,start)<distance+1 && near(p,end)<distance+1),
+      'CDP cursor rendered a distinct intermediate point');
+    assert.ok(trace.some(p=>near(p,end)<1),'CDP cursor reached actual second control');
     await adapter.clearCursor();
     assert.equal(await page.locator('[data-whale-ai-pointer]').count(),0);
     assert.equal(await page.locator('#counter').innerText(), 'Count 1'); assert.ok(clicked.snapshot.tree.some(n => n.title === 'Count 1'));
-    snapshot = clicked.snapshot;
+    snapshot = moved.snapshot;
     const choice = snapshot.tree.find(n => n.title === 'Choice');
     const selected = await adapter.action({ tabId, snapshotId: snapshot.snapshotId, action: 'select', ref: choice.ref, label: 'B' }); assert.equal(selected.dispatch.verified, true);
     snapshot = selected.snapshot;

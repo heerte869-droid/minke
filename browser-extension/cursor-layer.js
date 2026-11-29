@@ -5,9 +5,12 @@
   const bitmaps=new Map(), generations=new Map();
   let requested=null,state=null,host=null,canvas=null,tag=null,anchor=null,resize=null;
   let raf=0,tick=0,hideTimer=0,remaining=0,visibleSince=null,actionUntil=0,action=false;
+  let position=null;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const css=(el,props)=>{for(const [k,v] of Object.entries(props))el.style.setProperty(k,v,'important')};
   const visible=()=>state?.active && !document.hidden;
   function unmount(){
+    position=null;
     if(host?.matches(':popover-open'))host.hidePopover();
     host?.remove();host=null;canvas=null;tag=null;
   }
@@ -69,10 +72,11 @@
   }
   function conceal(){
     if(!host)return;
+    css(host,{transition:'none'});position=null;
     if(host.matches(':popover-open'))host.hidePopover();
     css(host,{display:'none'});
   }
-  function render(){
+  function render(move=false){
     if(!state||!document.documentElement){conceal();return}
     let box=rect(anchor),park=false;
     if(!box)action=false;
@@ -96,7 +100,20 @@
       y=anchor?.tagName==='VIDEO'?Math.max(box.top+4,box.bottom-size-50):box.top+Math.max(0,(box.h-size)/2);
       x=Math.max(0,Math.min(x,innerWidth-size));y=Math.max(0,Math.min(y,innerHeight-size));
     }
-    css(host,{left:x+'px',top:y+'px',display:'block'});
+    const next={x,y,park};
+    if(!position||position.x!==x||position.y!==y){
+      const before=position&&visible()&&(move||position.park!==park)&&!state.reducedMotion&&!reduce.matches
+        ?getComputedStyle(host).transform:null;
+      const to='translate3d('+x+'px,'+y+'px,0)';
+      let duration=0;
+      if(before&&before!=='none'){
+        const matrix=new DOMMatrixReadOnly(before);
+        const distance=Math.hypot(x-matrix.m41,y-matrix.m42);
+        if(distance>=4)duration=Math.min(240,Math.max(140,120+distance*.24));
+      }
+      css(host,{left:'0px',top:'0px',transition:duration?'transform '+duration+'ms cubic-bezier(.333,0,.667,1)':'none',transform:to,display:'block'});
+    }
+    position=next;
     if(host.hasAttribute('popover')&&!host.matches(':popover-open')){try{host.showPopover()}catch{}}
   }
   function queue(){if(!raf&&visible())raf=requestAnimationFrame(()=>{raf=0;render()})}
@@ -105,13 +122,13 @@
     if(!state)return;
     if(visibleSince!==null&&state.mode==='clean')remaining-=performance.now()-visibleSince;
     visibleSince=null;stopTimers();
-    if(!visible()){render();return}
+    if(!visible()){if(host)css(host,{transition:'none'});position=null;render();return}
     if(state.mode==='clean'&&action){
       if(remaining<=0){action=false;conceal();return}
       visibleSince=performance.now();
       hideTimer=setTimeout(()=>{action=false;visibleSince=null;conceal()},remaining);
     }
-    render();
+    render(action);
     if(state.mode==='companion')tick=setInterval(render,400);
   }
   async function bind(p){
@@ -130,6 +147,7 @@
     const repaint=!same||state.size!==p.size||state.variant!==p.variant;
     if(!same)clear();
     state={...p};delete state.data;
+    if(state.reducedMotion&&host)css(host,{transition:'none'});
     window.addEventListener('resize',queue);window.addEventListener('scroll',queue,true);
     document.addEventListener('fullscreenchange',fullscreen);document.addEventListener('visibilitychange',onVisibility);
     window.addEventListener('pagehide',clear,{once:true});
@@ -141,6 +159,7 @@
     watchAnchor(el);action=true;actionUntil=performance.now()+950;
     remaining=state.hold;visibleSince=null;onVisibility();
   }
+  reduce.addEventListener('change',()=>{if(host)css(host,{transition:'none'})});
   function setActive(key,active){if(state?.key===key&&state.active!==active){state.active=active;onVisibility()}}
   const api={bind,point,setActive,disarm,info:()=>({cached:[...bitmaps.keys()]})};
   globalThis[name]=api;
