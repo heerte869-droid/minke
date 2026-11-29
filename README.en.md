@@ -16,6 +16,12 @@ Computer use for DeepSeek Harness: operate macOS apps and Chrome pages with a vi
 2. In DeepSeek Harness, open **Plugins → Add plugin** and provide the file path.
 3. For Chrome control, also load the accompanying unpacked Chrome extension using the browser control settings.
 
+For the DSH CLI's web profile, install the prebuilt bundle directly:
+
+```bash
+dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid/minke/releases/download/v0.4.18/local-dsh-whale-computer-0.4.18.tgz
+```
+
 The prebuilt native helper targets Apple Silicon Macs (macOS 14+). Tested DSH releases: 0.2.2-rc.3, 0.2.2-rc.5, and 0.2.3-alpha.2. Chromium browser compatibility is checked on Windows and Linux; native desktop use on those platforms has not been tested.
 
 [Build and test](docs/TESTING.md#build) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)

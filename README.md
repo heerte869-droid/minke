@@ -33,6 +33,12 @@
 2. 打开 DSH 左侧的 **插件 → 添加插件**，粘贴该文件的完整路径，点 **安装**。访达中选中文件后按 `⌥⌘C` 可复制路径。
 3. 需要操作 Chrome 时，在 DSH 的 **设置 → 电脑控制 → 安装 Chrome 扩展** 中取得扩展目录，也可以解压上方的 Chrome 扩展下载包。在 `chrome://extensions` 开启开发者模式，点 **加载已解压的扩展程序**，选择含 `manifest.json` 的目录。
 
+使用 DSH CLI 的 Web profile 也可直接安装预构建包：
+
+```bash
+dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid/minke/releases/download/v0.4.18/local-dsh-whale-computer-0.4.18.tgz
+```
+
 <details>
 <summary>查看 DSH 安装窗口</summary>
 
@@ -45,3 +51,5 @@
 [浏览器连接与权限](docs/EXTENSION.zh.md) · [工具接口](docs/API.md) · [从源码构建](docs/TESTING.md#build) · [MIT 许可](LICENSE) · [素材与第三方说明](THIRD_PARTY_NOTICES.md)
 
 欢迎在 [Issues](https://github.com/heerte869-droid/minke/issues) 分享实际使用任务和问题，也欢迎参与 [测试与贡献](CONTRIBUTING.md)。Minke 是独立社区插件，不是 DeepSeek 官方产品。
+
+This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.
