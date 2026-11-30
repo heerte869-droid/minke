@@ -31,6 +31,8 @@
 2. 打开 DSH 左侧的 **插件 → 添加插件**，粘贴该文件的完整路径，点 **安装**。访达中选中文件后按 `⌥⌘C` 可复制路径。
 3. 需要操作 Chrome 时，在 DSH 的 **设置 → 电脑控制 → 安装 Chrome 扩展** 中取得扩展目录，也可以解压上方的 Chrome 扩展下载包。在 `chrome://extensions` 开启开发者模式，点 **加载已解压的扩展程序**，选择含 `manifest.json` 的目录。
 
+Minke 是独立的电脑控制提供方。如果当前 DSH profile 已启用其他 Computer Use 提供方，请先停用该提供方再启用 Minke。
+
 使用 DSH CLI 的 Web profile 也可直接安装预构建包：
 
 ```bash

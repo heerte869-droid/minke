@@ -16,6 +16,8 @@ Computer use for DeepSeek Harness: operate macOS apps and Chrome pages with a vi
 2. In DeepSeek Harness, open **Plugins → Add plugin** and provide the file path.
 3. For Chrome control, also load the accompanying unpacked Chrome extension using the browser control settings.
 
+Minke is an independent computer-use provider. Disable another active Computer Use provider in the same DSH profile before enabling Minke.
+
 For the DSH CLI's web profile, install the prebuilt bundle directly:
 
 ```bash
