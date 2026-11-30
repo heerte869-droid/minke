@@ -84,8 +84,9 @@ try{
   const [page,task]=await Promise.all([browser.waitForEvent('page'),bridge.openTask('bilibili')]);
   await page.goto(site+'/index.html');
   await page.getByText('3 stays').waitFor();
+  const settings={enabled:true,sessionAccess:true,overlayMode:'companion',cursorVariant:'large',cursorSize:76,reducedMotion:false};
   host=new Coordinator({native:{request:async()=>({}),pauseNow(){}},extensionBridge:bridge,deniedOrigins:['http://127.0.0.1:59721'],
-    getConfig:()=>({enabled:true,sessionAccess:true,overlayMode:'companion',cursorVariant:'large',cursorSize:76})});
+    getConfig:()=>settings});
   await host.userCommand('resume');
   const ctx=new Context();
   ctx.provide('systemPrompt',{tools:()=>()=>{}});
@@ -173,6 +174,28 @@ try{
     assert.equal((await bridge.request('meta')).tabId,task.tabId);
     report.visibleCursorOnEntry=true;
     if(archive){await fs.mkdir(archive,{recursive:true});await page.screenshot({path:path.join(archive,windowed?'DSH-后台切入.png':'DSH-表单确认与鲸鱼娘.png')})}
+    if(process.argv.includes('--motion-check')){
+      report.motionModes=[];
+      for(const reducedMotion of [false,true,false]){
+        settings.reducedMotion=reducedMotion;await host.updateCursorMotion();
+        await page.reload();await page.getByText('3 stays').waitFor();await observe();
+        const visibleAction=async(operation,title,params={})=>{
+          const matches=snapshot.tree.filter(n=>n.title===title);assert.equal(matches.length,1);
+          const result=await tool({operation,snapshotId:snapshot.snapshotId,ref:matches[0].ref,...params});
+          snapshot=result.snapshot;assert.equal(snapshot.tabActive,true);
+        };
+        await visibleAction('selectOption','Neighborhood',{labels:['Marina District']});
+        await page.getByTestId('apply-search-filters').evaluate(el=>el.addEventListener('click',()=>{
+          const marker=document.querySelector('[data-dsh-cursor]'),r=marker.getBoundingClientRect(),b=el.getBoundingClientRect();
+          window.__arrivalEvent={error:Math.hypot(r.x+r.width*88/1254-b.x-b.width/2,r.y+r.height*88/1254-b.y-b.height/2),duration:getComputedStyle(marker).transitionDuration };
+        },{once:true,capture:true}));
+        const start=performance.now();await visibleAction('click','Search');
+        const measured=await page.evaluate(()=>window.__arrivalEvent);
+        assert.ok(measured.error<=1.5,JSON.stringify(measured));
+        if(reducedMotion)assert.equal(measured.duration,'0s');
+        report.motionModes.push({reducedMotion,ms:Math.round(performance.now()-start),...measured,activeTabPreserved:true});
+      }
+    }
     if(windowed&&process.env.WHALE_TEST_VIDEO){
       await worker.evaluate(id=>chrome.tabs.update(id,{active:true}),source[1]);
       await page.close();

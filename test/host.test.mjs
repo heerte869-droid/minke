@@ -23,6 +23,27 @@ function fixture({ approval, native = new FakeNative(), browser, now, getConfig,
 }
 test('real SDK Config defaults to standby, automatic route and no screenshots', () => {
   const defaults = readConfig(Config({})); assert.equal(defaults.enabled, true); assert.equal(defaults.mode, 'auto'); assert.equal(defaults.screenshots, false);
+  assert.equal(defaults.reducedMotion,false,'Smooth is the default appearance');
+});
+test('switching cursor speed is appearance-only, preserves active authority, and applies to the next action',async()=>{
+  const {co,native,config}=fixture();
+  await co.userCommand('resume');
+  const initial=(await co.observe({bundleId:target},exec())).snapshot;
+  const pauseCount=native.pauseCount;
+  config.reducedMotion=true;await co.updateCursorMotion();
+  assert.equal(native.pauseCount,pauseCount);
+  assert.equal(co.status().paused,false);
+  assert.equal(native.calls.filter(x=>x.method==='overlay.motion').at(-1).params.reducedMotion,true);
+  await co.action({bundleId:target,snapshotId:initial.snapshotId,action:'click',elementRef:'node-1'},exec());
+  assert.equal(native.calls.filter(x=>x.method==='action').at(-1).params.cursorReducedMotion,true);
+  config.reducedMotion=false;await co.updateCursorMotion();
+  const next=(await co.observe({bundleId:target},exec())).snapshot;
+  await co.action({bundleId:target,snapshotId:next.snapshotId,action:'click',elementRef:'node-1'},exec());
+  assert.equal(native.calls.filter(x=>x.method==='action').at(-1).params.cursorReducedMotion,false);
+  co.pause('user');
+  config.reducedMotion=true;await co.updateCursorMotion();
+  assert.equal(co.status().paused,true,'Appearance switch cannot resume a deliberate stop');
+  await co.dispose();
 });
 test('host entry actually imports and registers SDK tool definitions', () => {
   const tools = []; registerTools({ tools: { register: definition => { tools.push(definition); return () => {}; } } }, {});

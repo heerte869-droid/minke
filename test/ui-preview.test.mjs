@@ -103,6 +103,19 @@ test('render real client with isolated config transport: layout, commands, keybo
     await checkCursor('reconnected and candidate reported again', { ...fixtureStatus, cursor: cursorReport }, true);
     await checkCursor('reset to disconnected mock for existing user-command tests', { ...fixtureStatus, nativeConnected: false });
     assert.equal(cursorChecks.length, 31, 'All 31 cursor status scenarios remain covered before any user-command simulation');
+    const fastRadio=page.getByRole('radio',{name:'极速',exact:true}),smoothRadio=page.getByRole('radio',{name:'流畅',exact:true});
+    assert.equal(await smoothRadio.isChecked(),true,'Existing preference selects smooth by default');
+    await page.getByText('极速',{exact:true}).click();
+    await fastRadio.waitFor();assert.equal(await fastRadio.isChecked(),true);
+    assert.equal(await page.evaluate(()=>window.__whaleHarness.getState().value.reducedMotion),true);
+    await page.getByText('流畅',{exact:true}).click();
+    assert.equal(await smoothRadio.isChecked(),true);
+    assert.equal(await page.evaluate(()=>window.__whaleHarness.getState().value.reducedMotion),false);
+    assert.ok((await page.evaluate(()=>window.__whaleHarness.history)).every(ops=>ops.length===1&&ops[0].path[0]==='reducedMotion'),'Motion switch writes only the appearance preference');
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
+    await page.getByRole('radiogroup',{name:'操作节奏'}).screenshot({path:'.test-artifacts/ui/motion-mode-narrow.png'});
+    await page.setViewportSize({width:1280,height:1080});
     assert.equal(await page.getByRole('button', { name: '恢复操作', exact: true }).isEnabled(), true);
     await page.getByText('控制与安全', {exact:true}).click();
     await page.getByRole('button',{name:'恢复操作',exact:true}).click();
@@ -143,7 +156,7 @@ test('render real client with isolated config transport: layout, commands, keybo
     await page.getByLabel('本机浏览器调试地址', { exact: true }).fill('http://127.0.0.1:9222');
     await page.getByRole('button', { name: '保存', exact: true }).click();
     const history = await page.evaluate(() => window.__whaleHarness.history); assert.ok(history.some(ops => ops.some(op => op.path[0] === 'browserEndpoint' && op.value === 'http://127.0.0.1:9222')));
-    await page.getByLabel('减少动态效果', { exact: false }).check();
+    await page.getByText('极速',{exact:true}).click();
     assert.equal(await page.locator('.wc-cursor').evaluate(el => getComputedStyle(el).animationName), 'none');
     await page.getByRole('button', { name: '检查权限', exact: true }).focus(); await page.keyboard.press('Tab');
     assert.notEqual(await page.evaluate(() => document.activeElement.tagName), 'BODY');

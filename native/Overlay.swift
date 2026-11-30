@@ -742,6 +742,13 @@ func cursorGlideSelfTest() throws -> Int {
     let movement=WhaleOverlay.Glide(start:start,end:end,began:10,duration:0.2)
     let middle=movement.position(at:10.05)
     let retargeted=WhaleOverlay.Glide(start:middle,end:start,began:10.05,duration:0.1)
+    let queued=CursorArrivalTicket(),started=CursorArrivalTicket(),completed=CursorArrivalTicket()
+    let queuedCancelled = !queued.cancel() && !queued.begin()
+    queued.finish("arrived")
+    let startedCancelled=started.begin() && started.cancel()
+    started.finish("arrived")
+    let completedStarted=completed.begin()
+    completed.finish("arrived")
     let checks=[
         movement.position(at:9)==start,
         movement.position(at:10)==start,
@@ -753,7 +760,10 @@ func cursorGlideSelfTest() throws -> Int {
         WhaleOverlay.Glide.corridor(from:CGPoint(x:1,y:1),to:end,size:64,inside:CGRect(x:0,y:0,width:800,height:600),screens:[CGRect(x:0,y:0,width:800,height:600)]) == nil,
         movement.position(at:11)==end,
         retargeted.position(at:10.05)==middle,
-        retargeted.position(at:11)==start
+        retargeted.position(at:11)==start,
+        queuedCancelled && queued.isCancelled && queued.result==nil,
+        startedCancelled && started.result==nil,
+        completedStarted && completed.wait(until:.now()) && completed.result=="arrived" && !completed.cancel()
     ]
     guard checks.allSatisfy({$0}) else {throw NativeError("self_test_failed","cursor glide bounds and retargeting")}
     return checks.count
@@ -761,6 +771,34 @@ func cursorGlideSelfTest() throws -> Int {
 private final class CursorPanel:NSPanel {
     override var canBecomeKey:Bool {false}
     override var canBecomeMain:Bool {false}
+}
+
+// The worker may await a visual arrival without blocking AppKit. A cancelled
+// ticket cannot start a late presentation after input has been dispatched.
+final class CursorArrivalTicket {
+    private let lock=NSLock()
+    private let done=DispatchSemaphore(value:0)
+    private var started=false
+    private var cancelled=false
+    private var outcome:String?
+    func begin()->Bool {
+        lock.lock();defer{lock.unlock()}
+        guard !cancelled,outcome==nil else{return false}
+        started=true;return true
+    }
+    var isCancelled:Bool {lock.lock();defer{lock.unlock()};return cancelled}
+    var result:String? {lock.lock();defer{lock.unlock()};return outcome}
+    func finish(_ value:String) {
+        lock.lock();defer{lock.unlock()}
+        guard !cancelled,outcome==nil else{return}
+        outcome=value;done.signal()
+    }
+    @discardableResult func cancel()->Bool {
+        lock.lock();defer{lock.unlock()}
+        guard outcome==nil else{return false}
+        cancelled=true;done.signal();return started
+    }
+    func wait(until deadline:DispatchTime)->Bool {done.wait(timeout:deadline) == .success}
 }
 
 final class WhaleOverlay {
@@ -836,7 +874,7 @@ final class WhaleOverlay {
     private func startGlide(from point:CGPoint,to end:CGPoint) {
         let d=hypot(end.x-point.x,end.y-point.y)
         guard d>=4 else {return}
-        pendingGlide=Glide(start:point,end:end,began:0,duration:min(0.280,max(0.180,0.160+Double(d)*0.00025)))
+        pendingGlide=Glide(start:point,end:end,began:0,duration:min(0.205,max(0.100,0.085+Double(d)*0.00020)))
     }
     private func canvasCandidate(inside frame:CGRect,screen:CGRect,containing sprite:CGRect)->CGRect? {
         // Inward rounding never creates extra visible territory.
@@ -1129,6 +1167,12 @@ final class WhaleOverlay {
     func changeArtwork(_ key:String) throws {
         _ = try configuration.apply(["variant":key]); whale.artwork=configuration.variant
     }
+    func updateReducedMotion(_ reduced:Bool) throws {
+        guard configuration.reducedMotion != reduced else{return}
+        hide()
+        _ = try configuration.apply(["reducedMotion":reduced])
+        whale.reducedMotion=reduced
+    }
     func configure(_ p:[String:Any]) throws -> [String:Any] {
         // A resize invalidates the previously checked panel rectangle.
         hide()
@@ -1147,9 +1191,9 @@ final class WhaleOverlay {
         let frame=NSRect(origin:origin,size:NSSize(width:extent,height:extent))
         if whale.frame != frame {whale.frame=frame}
     }
-    func show(point:CGPoint,state:String,actionID:UUID,pid:pid_t,bundle:String,processStart:ProcessStartIdentity?,windowID:CGWindowID,frame:CGRect,livePoint:(()->CGPoint?)?,hitBelongsToWindow:@escaping (CGPoint)->Bool,stillAllowed:@escaping ()->Bool) {
+    func show(point:CGPoint,state:String,actionID:UUID,pid:pid_t,bundle:String,processStart:ProcessStartIdentity?,windowID:CGWindowID,frame:CGRect,livePoint:(()->CGPoint?)?,hitBelongsToWindow:@escaping (CGPoint)->Bool,stillAllowed:@escaping ()->Bool,animated:Bool=true) {
         let previous:CGPoint?
-        if mode != "hidden",!configuration.reducedMotion,!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+        if mode != "hidden",
            let old=target,old.pid==pid,old.bundle==bundle,old.processStart==processStart,old.windowID==windowID,
            CursorVisibility.matching(old.frame,frame),panel.isVisible,panel.alphaValue>0,old.stillAllowed() {
             previous=presentedPoint()
@@ -1168,8 +1212,43 @@ final class WhaleOverlay {
         guard stillAllowed() else {hide();lastCheck="cancelled";return}
         lifecycle.begin(.action(actionID))
         target=Target(pid:pid,bundle:bundle,processStart:processStart,windowID:windowID,frame:frame,panelFrame:bounds,originalPoint:point,livePoint:livePoint,hitBelongsToWindow:hitBelongsToWindow,stillAllowed:stillAllowed)
-        if let previous {startGlide(from:previous,to:point)}
+        if animated,!configuration.reducedMotion,!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,let previous {startGlide(from:previous,to:point)}
         whale.phase=state;whale.needsDisplay=true;refresh()
+    }
+    func cancelArrival(actionID:UUID) {
+        if lifecycle.acceptsCompletion(actionID) {hide()}
+    }
+    // Check the actual compositor presentation position, then leave one
+    // display interval for the settled sprite to be presented before input.
+    // Only the current action owner may resolve this gate.
+    func awaitArrival(actionID:UUID,point:CGPoint,ticket:CursorArrivalTicket) {
+        if configuration.reducedMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {ticket.finish("instant");return}
+        let deadline=CACurrentMediaTime()+0.290
+        func tick() {
+            guard !ticket.isCancelled else {cancelArrival(actionID:actionID);return}
+            guard lifecycle.acceptsCompletion(actionID),let target,target.stillAllowed() else {ticket.finish("not-visible");return}
+            if !(panel.isVisible&&panel.alphaValue>0) {
+                if lastCheck=="awaiting-window-server",CACurrentMediaTime()<deadline {
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.016){[weak self] in guard self != nil else {ticket.finish("not-visible");return};tick()}
+                } else {stopGlide();ticket.finish("not-visible")}
+                return
+            }
+            if let actual=presentedPoint(),hypot(actual.x-point.x,actual.y-point.y)<=1.0,pendingGlide==nil {
+                stopGlide();lastPresentedPoint=point
+                CATransaction.flush()
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.018){[weak self] in
+                    guard let self,!ticket.isCancelled else{return}
+                    guard self.lifecycle.acceptsCompletion(actionID),self.target?.stillAllowed()==true,
+                          self.panel.isVisible,self.panel.alphaValue>0,
+                          let shown=self.presentedPoint(),hypot(shown.x-point.x,shown.y-point.y)<=1.0 else {ticket.finish("not-visible");return}
+                    ticket.finish("arrived")
+                }
+                return
+            }
+            guard CACurrentMediaTime()<deadline else {cancelArrival(actionID:actionID);ticket.finish("timed-out-hidden");return}
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.012){[weak self] in guard self != nil else{ticket.finish("not-visible");return};tick()}
+        }
+        tick()
     }
     func browserActivity(check:() throws -> Void) throws {
         try check();hide()

@@ -5,12 +5,12 @@
   const bitmaps=new Map(), generations=new Map();
   let requested=null,state=null,host=null,canvas=null,tag=null,anchor=null,resize=null;
   let raf=0,tick=0,hideTimer=0,remaining=0,visibleSince=null,actionUntil=0,action=false;
-  let position=null;
+  let position=null,arrivalSerial=0;
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const css=(el,props)=>{for(const [k,v] of Object.entries(props))el.style.setProperty(k,v,'important')};
   const visible=()=>state?.active && !document.hidden;
   function unmount(){
-    position=null;
+    position=null;arrivalSerial++;
     if(host?.matches(':popover-open'))host.hidePopover();
     host?.remove();host=null;canvas=null;tag=null;
   }
@@ -109,7 +109,7 @@
       if(before&&before!=='none'){
         const matrix=new DOMMatrixReadOnly(before);
         const distance=Math.hypot(x-matrix.m41,y-matrix.m42);
-        if(distance>=4)duration=Math.min(240,Math.max(140,120+distance*.24));
+        if(distance>=4)duration=park?Math.min(240,Math.max(140,120+distance*.24)):Math.min(205,Math.max(100,85+distance*.20));
       }
       css(host,{left:'0px',top:'0px',transition:duration?'transform '+duration+'ms cubic-bezier(.333,0,.667,1)':'none',transform:to,display:'block'});
     }
@@ -156,12 +156,44 @@
   }
   function point(el,key){
     if(!state||state.key!==key||state.url!==location.href)return;
+    arrivalSerial++;
     watchAnchor(el);action=true;actionUntil=performance.now()+950;
     remaining=state.hold;visibleSince=null;onVisibility();
   }
+  async function arrive(el,key){
+    point(el,key);
+    // Background, hidden and speed modes do not wait for a frame clock.
+    if(!visible()||state?.reducedMotion||reduce.matches||!host?.isConnected||!position||anchor!==el)return false;
+    const serial=arrivalSerial,desired={...position};
+    return new Promise(resolve=>{
+      let frame=0,timer=0,done=false;
+      const valid=()=>serial===arrivalSerial&&visible()&&state?.key===key&&state.url===location.href&&host?.isConnected&&anchor===el&&position?.x===desired.x&&position?.y===desired.y;
+      const finish=value=>{
+        if(done)return;done=true;cancelAnimationFrame(frame);clearTimeout(timer);
+        if(!value&&serial===arrivalSerial&&visible()&&host?.isConnected&&anchor===el){
+          css(host,{transition:'none'});host.getBoundingClientRect();
+        }
+        document.removeEventListener('visibilitychange',visibilityChanged);resolve(value);
+      };
+      const visibilityChanged=()=>{if(!visible())finish(false)};
+      const check=()=>{
+        if(!valid()){finish(false);return}
+        const r=host.getBoundingClientRect();
+        if(Math.hypot(r.left-desired.x,r.top-desired.y)<=0.75){
+          frame=requestAnimationFrame(()=>finish(valid()));
+        }else frame=requestAnimationFrame(check);
+      };
+      document.addEventListener('visibilitychange',visibilityChanged);
+      timer=setTimeout(()=>{
+        if(valid()){css(host,{transition:'none'});host.getBoundingClientRect();finish(true)}
+        else finish(false);
+      },275);
+      frame=requestAnimationFrame(check);
+    });
+  }
   reduce.addEventListener('change',()=>{if(host)css(host,{transition:'none'})});
   function setActive(key,active){if(state?.key===key&&state.active!==active){state.active=active;onVisibility()}}
-  const api={bind,point,setActive,disarm,info:()=>({cached:[...bitmaps.keys()]})};
+  const api={bind,point,arrive,setActive,disarm,info:()=>({cached:[...bitmaps.keys()]})};
   globalThis[name]=api;
   return api.info();
 })()

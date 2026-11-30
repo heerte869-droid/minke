@@ -141,6 +141,10 @@ test('real isolated headless Chrome: observe act verify and reject stale/protect
       return points;
     });
     const nextMessage=clicked.snapshot.tree.find(n=>n.title==='Message');
+    await page.locator('#message').evaluate(node=>node.addEventListener('input',()=>{
+      const mark=document.querySelector('[data-whale-ai-pointer]'),a=mark.getBoundingClientRect(),b=node.getBoundingClientRect();
+      node.dataset.arrivalError=String(Math.hypot(a.x+a.width*88/1254-b.x-b.width/2,a.y+a.height*88/1254-b.y-b.height/2));
+    },{once:true}));
     const moved=await adapter.action({tabId,snapshotId:clicked.snapshot.snapshotId,action:'setValue',ref:nextMessage.ref,
       value:'第二个控件',cursor:{mode:'companion',size:30,hold:1800}});
     const trace=await trajectory;
@@ -149,10 +153,38 @@ test('real isolated headless Chrome: observe act verify and reject stale/protect
     assert.ok(distance>10 && trace.some(p=>near(p,start)>1 && near(p,end)>1 && near(p,start)<distance+1 && near(p,end)<distance+1),
       'CDP cursor rendered a distinct intermediate point');
     assert.ok(trace.some(p=>near(p,end)<1),'CDP cursor reached actual second control');
+    assert.ok(Number(await page.locator('#message').getAttribute('data-arrival-error'))<=1,'CDP cursor was at the control before the input event');
+    await page.evaluate(()=>{
+      const btn=document.createElement('button');btn.id='arrival-button';btn.textContent='Arrival check';
+      btn.style.cssText='position:fixed;left:660px;top:430px;width:140px;height:42px';document.body.append(btn);
+    });
+    snapshot=await adapter.observe({tabId});
+    // Register BEFORE arm() adds its own trusted-event snapping listener.
+    // This observes the rendered pointer at actual pointerdown, not after it.
+    async function clickArrival(title,id,reducedMotion){
+      await page.evaluate(id=>{
+        const target=document.getElementById(id);
+        const listener=e=>{
+          if(e.target!==target)return;
+          window.removeEventListener('pointerdown',listener,true);
+          const mark=document.querySelector('[data-whale-ai-pointer]'),r=mark.getBoundingClientRect();
+          target.dataset.pointerArrival=JSON.stringify({error:Math.hypot(r.x+r.width*88/1254-e.clientX,r.y+r.height*88/1254-e.clientY),duration:getComputedStyle(mark).transitionDuration});
+        };
+        window.addEventListener('pointerdown',listener,true);
+      },id);
+      const ref=snapshot.tree.find(n=>n.title===title);
+      snapshot=(await adapter.action({tabId,snapshotId:snapshot.snapshotId,action:'click',ref:ref.ref,
+        cursor:{mode:'companion',size:30,hold:1800,reducedMotion}})).snapshot;
+      const actual=JSON.parse(await page.locator('#'+id).getAttribute('data-pointer-arrival'));
+      assert.ok(actual.error<=1.5,JSON.stringify(actual));
+      if(reducedMotion)assert.equal(actual.duration,'0s','Speed mode has no moving transition at input');
+    }
+    await clickArrival('Arrival check','arrival-button',false);
+    await clickArrival('Message','message',true);
+    await clickArrival('Arrival check','arrival-button',false);
     await adapter.clearCursor();
     assert.equal(await page.locator('[data-whale-ai-pointer]').count(),0);
     assert.equal(await page.locator('#counter').innerText(), 'Count 1'); assert.ok(clicked.snapshot.tree.some(n => n.title === 'Count 1'));
-    snapshot = moved.snapshot;
     const choice = snapshot.tree.find(n => n.title === 'Choice');
     const selected = await adapter.action({ tabId, snapshotId: snapshot.snapshotId, action: 'select', ref: choice.ref, label: 'B' }); assert.equal(selected.dispatch.verified, true);
     snapshot = selected.snapshot;

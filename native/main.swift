@@ -161,6 +161,17 @@ func process(_ request:[String:Any]) {
                     try engine.state.checkGeneration(admittedGeneration)
                     return configured
                 }
+                engine.cursorReducedMotion=result["reducedMotion"] as? Bool == true
+                engine.cursorVisibilityMode=result["mode"] as? String ?? "clean"
+            case "overlay.motion":
+                guard let reduced=params["reducedMotion"] as? Bool else {throw NativeError("invalid_params","Expected reducedMotion boolean")}
+                try engine.state.checkGeneration(admittedGeneration)
+                try DispatchQueue.main.sync {
+                    try engine.state.checkGeneration(admittedGeneration)
+                    try engine.overlay?.updateReducedMotion(reduced)
+                }
+                engine.cursorReducedMotion=reduced
+                result=["reducedMotion":reduced]
             case "overlay.browserActivity":
                 try engine.state.check(admittedGeneration)
                 try DispatchQueue.main.sync {

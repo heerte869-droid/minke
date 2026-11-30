@@ -156,8 +156,9 @@ export function apply(ctx, config) {
         const changes = Object.keys(prefs).filter(key => prefs[key] !== previous[key]);
         if (changes.length) {
           previous = prefs;
-          if (changes.length === 1 && changes[0] === 'cursorVariant') {
-            if (native?.connected) void native.request('overlay.artwork', {variant:prefs.cursorVariant}).catch(() => ctx.logger?.warn('Cursor artwork will be applied at the next preview or resume.'));
+          if (changes.every(key=>['cursorVariant','reducedMotion'].includes(key))) {
+            if (changes.includes('cursorVariant')&&native?.connected) void native.request('overlay.artwork', {variant:prefs.cursorVariant}).catch(() => ctx.logger?.warn('Cursor artwork will be applied at the next preview or resume.'));
+            if(changes.includes('reducedMotion'))void coordinator.updateCursorMotion().catch(()=>{});
           } else {
             // Changes to control preferences still revoke the current session grants.
             void coordinator.configureChanged().then(() => publish({ boot: channel.boot, status: coordinator.status(), outcome: 'configuration-changed', ackNonce: null })).catch(() => {});

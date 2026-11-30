@@ -4,13 +4,13 @@
 
 Computer use for DeepSeek Harness: operate macOS apps and Chrome pages with a visible, independent whale-themed cursor.
 
-[Download the DSH plugin](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/local-dsh-whale-computer-0.4.18.tgz) · [Chrome extension](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/DSH-Chrome-0.4.18.zip) · [中文](README.md)
+[Download the DSH plugin](https://github.com/heerte869-droid/minke/releases/download/v0.4.19/local-dsh-whale-computer-0.4.19.tgz) · [Chrome extension](https://github.com/heerte869-droid/minke/releases/download/v0.4.19/DSH-Chrome-0.4.19.zip) · [中文](README.md)
 
 ![DSH controls the macOS Calculator and opens a GitHub release in Chrome](.github/media/minke-in-action.gif)
 
-![Chrome form filtering demo, recorded from the real browser adapter](.github/media/chrome-form-0418.gif)
+![Chrome form filtering demo, recorded from the real browser adapter](.github/media/chrome-form-0419.gif)
 
-[60fps native cursor comparison](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/Minke-native-motion-60fps.mp4) · [Chrome form demo](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/Minke-Chrome-form-60fps.mp4)
+[Chrome form demo](https://github.com/heerte869-droid/minke/releases/download/v0.4.19/Minke-Chrome-form-60fps.mp4) · [Technical verification](docs/TESTING.md)
 
 ## Install
 
@@ -21,7 +21,7 @@ Computer use for DeepSeek Harness: operate macOS apps and Chrome pages with a vi
 For the DSH CLI's web profile, install the prebuilt bundle directly:
 
 ```bash
-dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid/minke/releases/download/v0.4.18/local-dsh-whale-computer-0.4.18.tgz
+dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid/minke/releases/download/v0.4.19/local-dsh-whale-computer-0.4.19.tgz
 ```
 
 The prebuilt native helper targets Apple Silicon Macs (macOS 14+). Tested DSH releases: 0.2.2-rc.3, 0.2.2-rc.5, and 0.2.3-alpha.2. Chromium browser compatibility is checked on Windows and Linux; native desktop use on those platforms has not been tested.

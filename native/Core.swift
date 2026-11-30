@@ -331,6 +331,11 @@ final class NativeEngine: @unchecked Sendable {
     let cache=SnapshotStore()
     let privateInput=SkyLightBridge()
     var overlay: WhaleOverlay?
+    // Written and read only by the native serial operation worker. Speed
+    // mode never waits for the AppKit overlay or its visibility probes.
+    var cursorReducedMotion=false
+    var cursorVisibilityMode="clean"
+    var cursorMotionEnabled:Bool {!cursorReducedMotion && cursorVisibilityMode != "hidden"}
     var eventMonitor: WhaleEvents?
     var rawFocus: AXUIElement?
     private var lastTrees: [String:[[String:Any]]]=[:]

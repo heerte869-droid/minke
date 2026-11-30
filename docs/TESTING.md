@@ -25,6 +25,12 @@ WHALE_TEST_VIDEO=/path/to/local-film.mp4 WHALE_FORM_ARTIFACTS=/path/to/results n
 
 开发用采样器为 `scripts/fixture-overlay-render-probe.swift`，仅接受对应的测试 helper 和 disposable fixture 窗口，不请求录屏授权。可见性、跨屏和生命周期的纯原生回归通过 `test/cursor-policy.test.mjs` 执行。
 
+### 动作时序（0.4.19）
+
+默认流畅模式等待可见光标到达控件，然后重新验证目标并执行输入。原生陪伴和整洁模式的实际捕获中，落点分别比独立按钮事件早约 45 ms、55 ms；极速模式的渲染等待为 0 ms。实际 Chrome 扩展在同一可见表单中切换流畅 → 极速 → 流畅，点击时光标位置均准确，搜索操作约 242、5、245 ms。隐藏任务不等待移动。
+
+`test/cursor-arrival.test.mjs` 检查真实 DOM 操作触发时的光标位置、无动画、目标变化与后台快速路径；`test/browser.test.mjs` 检查 CDP 输入前的实际指针位置。使用独立 Chrome 配置可运行 `node scripts/accept-extension-forms.mjs --motion-check` 验证实际扩展与 DSH 工具路径。
+
 <a id="build"></a>
 ## 在 macOS 从源码构建
 

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import QuartzCore
 
 // Disposable local fixture. Never opens real documents, notes, accounts, or profiles.
 func emit(_ value:[String:Any]) {if let data=try? JSONSerialization.data(withJSONObject:value,options:[.sortedKeys]) {FileHandle.standardOutput.write(data);FileHandle.standardOutput.write(Data([10]))}}
@@ -27,7 +28,7 @@ final class Fixture:NSObject,NSApplicationDelegate,NSTextFieldDelegate {
     let scroll=NSScrollView(frame:NSRect(x:24,y:24,width:290,height:306))
     let pad=DragPad(frame:NSRect(x:336,y:24,width:198,height:306))
     var clicks=0
-    func state() {emit(["event":"fixture","data":["clicks":clicks,"text":text.stringValue,"drags":pad.drags,"scrollY":scroll.contentView.bounds.origin.y]])}
+    func state() {emit(["event":"fixture","data":["clicks":clicks,"text":text.stringValue,"drags":pad.drags,"scrollY":scroll.contentView.bounds.origin.y,"hostTime":CACurrentMediaTime()]])}
     func applicationDidFinishLaunching(_ notification:Notification) {
         let visual=CommandLine.arguments.contains("--visible-motion")
         let frame=NSRect(x:200,y:180,width:560,height:470)

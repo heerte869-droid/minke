@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import ApplicationServices
+import QuartzCore
 
 extension NativeEngine {
     func validatedSnapshot(_ p:[String:Any],generation:UInt64) throws -> (SnapshotRecord,WindowTarget,ElementRecord?) {
@@ -27,9 +28,13 @@ extension NativeEngine {
               let hitWindow else { return false }
         return CFEqual(hitWindow, window)
     }
-    private func presentCursor(point:CGPoint,phase:String,actionID:UUID,snapshot:SnapshotRecord,generation:UInt64,element:AXUIElement?=nil) {
+    @discardableResult
+    private func presentCursor(point:CGPoint,phase:String,actionID:UUID,snapshot:SnapshotRecord,generation:UInt64,element:AXUIElement?=nil,awaitVisual:Bool=false,animated:Bool=true) throws -> [String:Any] {
+        let ticket=awaitVisual ? CursorArrivalTicket():nil
+        let began=CACurrentMediaTime()
         DispatchQueue.main.async { [weak self] in
-            // This is visual-only. Input still consumes the original observation and its normal freshness checks.
+            if let ticket,!ticket.begin(){return}
+            guard let self,let overlay=self.overlay else {ticket?.finish("not-visible");return}
             let livePoint:(()->CGPoint?)?=element.map { control in
                 return {
                     guard let win=ax(control,kAXWindowAttribute),CFGetTypeID(win)==AXUIElementGetTypeID(),
@@ -37,12 +42,33 @@ extension NativeEngine {
                     return CGPoint(x:r.midX,y:r.midY)
                 }
             }
-            self?.overlay?.show(point:point,state:phase,actionID:actionID,pid:snapshot.pid,bundle:snapshot.bundle,processStart:snapshot.processStart,windowID:snapshot.windowID,frame:snapshot.frame,livePoint:livePoint,hitBelongsToWindow:{ [weak self] at in self?.hitMatchesWindow(at, snapshot.window, snapshot.pid) ?? false },stillAllowed:{ [weak self] in
+            overlay.show(point:point,state:phase,actionID:actionID,pid:snapshot.pid,bundle:snapshot.bundle,processStart:snapshot.processStart,windowID:snapshot.windowID,frame:snapshot.frame,livePoint:livePoint,hitBelongsToWindow:{ [weak self] at in self?.hitMatchesWindow(at, snapshot.window, snapshot.pid) ?? false },stillAllowed:{ [weak self] in
                 guard let self else {return false}
+                guard ticket?.isCancelled != true else {return false}
                 let now=millis();guard now>=snapshot.at,now-snapshot.at<=15000 else {return false}
                 do {try self.state.check(generation);return true} catch {return false}
-            })
+            },animated:animated)
+            if let ticket {overlay.awaitArrival(actionID:actionID,point:point,ticket:ticket)}
         }
+        guard let ticket else{return ["status":"not-needed","waitMs":0]}
+        // Wait on the serial operation worker, not the AppKit/render thread.
+        // A blocked render is never allowed to slide into place after input:
+        // cancel any queued presentation and hide an already-started one.
+        let deadline=DispatchTime.now() + .milliseconds(420)
+        do {
+            while !ticket.wait(until:min(deadline,DispatchTime.now() + .milliseconds(12))) {
+                try state.check(generation)
+                if DispatchTime.now()>=deadline {
+                    if ticket.cancel(){DispatchQueue.main.sync{self.overlay?.cancelArrival(actionID:actionID)}}
+                    break
+                }
+            }
+            try state.check(generation)
+        }catch{
+            if ticket.cancel(){DispatchQueue.main.async{[weak self] in self?.overlay?.cancelArrival(actionID:actionID)}}
+            throw error
+        }
+        return ["status":ticket.result ?? "timed-out-hidden","waitMs":Int((CACurrentMediaTime()-began)*1000)]
     }
     func perform(_ p:[String:Any],generation:UInt64) throws -> [String:Any] {
         let (s,t,e)=try validatedSnapshot(p,generation:generation)
@@ -59,9 +85,19 @@ extension NativeEngine {
         cache.consume(s.id)
         var route="accessibility";var verified=false;var verification="Post-action state is returned; application effect must be reviewed."
         let at:CGPoint = try actionPoint(p,snapshot:s,element:e)
+        // The host supplies the current appearance preference with each
+        // action, so a settings event cannot leave the next action on an old
+        // motion mode. This changes no input authority.
+        if let reduced=p["cursorReducedMotion"] as? Bool,reduced != cursorReducedMotion {
+            try state.check(generation)
+            try DispatchQueue.main.sync {try self.overlay?.updateReducedMotion(reduced)}
+            cursorReducedMotion=reduced
+        }
         let cursorActionID=UUID()
-        presentCursor(point:at,phase:["type","setValue","selectText"].contains(action) ? "typing" : action == "wait" ? "waiting" : action == "click" ? "click" : "moving",actionID:cursorActionID,snapshot:s,generation:generation,element:(p["x"]==nil && p["y"]==nil ? e?.element:nil))
         defer { DispatchQueue.main.async { [weak self] in self?.overlay?.settle(actionID:cursorActionID) } }
+        let awaitVisual=cursorMotionEnabled && action != "wait" && action != "press"
+        let arrival=try presentCursor(point:at,phase:["type","setValue","selectText"].contains(action) ? "typing" : action == "wait" ? "waiting" : action == "click" ? "click" : "moving",actionID:cursorActionID,snapshot:s,generation:generation,element:(p["x"]==nil && p["y"]==nil ? e?.element:nil),awaitVisual:awaitVisual,animated:cursorMotionEnabled && action != "press")
+        if awaitVisual {_ = try revalidate(s,element:e)}
         let dispatchStart=state.dispatchCount
         do {
         switch action {
@@ -167,8 +203,8 @@ extension NativeEngine {
             try targetedPointer(.down,point:at,button:"left",count:1,group:group,snapshot:s,target:t,generation:generation)
             for step in 1...20 {
                 let f=Double(step)/20;let point=CGPoint(x:at.x+(destination.x-at.x)*f,y:at.y+(destination.y-at.y)*f)
+                try presentCursor(point:point,phase:"moving",actionID:cursorActionID,snapshot:s,generation:generation,animated:false)
                 try targetedPointer(.drag,point:point,button:"left",count:1,group:group,snapshot:s,target:t,generation:generation)
-                presentCursor(point:point,phase:"moving",actionID:cursorActionID,snapshot:s,generation:generation)
                 Thread.sleep(forTimeInterval:0.012)
             }
             try targetedPointer(.up,point:destination,button:"left",count:1,group:group,snapshot:s,target:t,generation:generation);route="targeted-drag"
@@ -179,7 +215,7 @@ extension NativeEngine {
         let settle=Date().addingTimeInterval(0.12)
         while Date()<settle { try state.check(generation);Thread.sleep(forTimeInterval:0.02) }
         let post=try observe(["bundleId":s.bundle,"windowId":Int(s.windowID),"deniedOrigins":s.deniedOrigins],generation:generation)
-        return ["dispatch":["route":route,"dispatched":state.dispatchCount != dispatchStart,"verified":verified,"verification":verification],"snapshot":post]
+        return ["dispatch":["route":route,"dispatched":state.dispatchCount != dispatchStart,"verified":verified,"verification":verification,"cursorArrival":arrival],"snapshot":post]
         } catch {
             if state.dispatchCount != dispatchStart {
                 let changed=state.pause();state.releaseOwnInputs();if changed {pausedNotification?()}

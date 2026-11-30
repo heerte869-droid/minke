@@ -99,28 +99,43 @@ export async function operate(input) {
     const alternatives=[...document.querySelectorAll('a[href]')].filter(n=>safeLink(n)===rec.href&&label(n)===rec.title&&n.getBoundingClientRect().width>0);
     if(alternatives.length===1)el=alternatives[0];
   }
-  if(!el?.isConnected||el.matches(secret)||el.closest('[inert],[hidden]')||el.matches(':disabled,[aria-disabled=true]')||label(el)!==rec.title||roleOf(el)!==rec.role||el.type!==rec.type||(rec.href&&safeLink(el)!==rec.href))throw Error('目标控件已变化，请重新观察');
-  if(input.expectedPlayerId&&(!(el instanceof HTMLVideoElement)||playerId(el)!==input.expectedPlayerId))throw Error('播放器或片源已变化，请重新观察');
-  const protectedDialog=[...document.querySelectorAll(secret)].some(n=>{const r=n.getBoundingClientRect();if(!r.width||!r.height||r.bottom<=0||r.top>=innerHeight)return false;const at=document.elementFromPoint(Math.min(innerWidth-1,Math.max(0,r.x+r.width/2)),Math.min(innerHeight-1,Math.max(0,r.y+r.height/2)));return at===n||n.contains(at)});
-  if(protectedDialog)throw Error('页面显示了登录或安全输入框，请手动处理');
+  const validateTarget=()=>{
+    if(!el?.isConnected||el.matches(secret)||el.closest('[inert],[hidden]')||el.matches(':disabled,[aria-disabled=true]')||label(el)!==rec.title||roleOf(el)!==rec.role||el.type!==rec.type||(rec.href&&safeLink(el)!==rec.href))throw Error('目标控件已变化，请重新观察');
+    if(input.expectedPlayerId&&(!(el instanceof HTMLVideoElement)||playerId(el)!==input.expectedPlayerId))throw Error('播放器或片源已变化，请重新观察');
+    const protectedDialog=[...document.querySelectorAll(secret)].some(n=>{const r=n.getBoundingClientRect();if(!r.width||!r.height||r.bottom<=0||r.top>=innerHeight)return false;const at=document.elementFromPoint(Math.min(innerWidth-1,Math.max(0,r.x+r.width/2)),Math.min(innerHeight-1,Math.max(0,r.y+r.height/2)));return at===n||n.contains(at)});
+    if(protectedDialog)throw Error('页面显示了登录或安全输入框，请手动处理');
+  };
+  validateTarget();
   if(input.op==='checkVideoMute'){
     if(!(el instanceof HTMLVideoElement))throw Error('请选择 video 控件');
     return {elementMuted:el.muted};
   }
   el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-  if(['click','fill','follow','submit','selectOption','setChecked'].includes(input.op)){
-    const r=el.getBoundingClientRect();if(r.width<=0||r.height<=0)throw Error('目标已隐藏，请重新观察');
-    const cx=(Math.max(0,r.left)+Math.min(innerWidth,r.right))/2,cy=(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2,at=document.elementFromPoint(cx,cy);
-    if(!at||!(el===at||el.contains(at)))throw Error('目标被遮挡，请重新观察');
-  }
+  const validateHit=()=>{
+    if(['click','fill','follow','submit','selectOption','setChecked'].includes(input.op)){
+      const r=el.getBoundingClientRect();if(r.width<=0||r.height<=0)throw Error('目标已隐藏，请重新观察');
+      const cx=(Math.max(0,r.left)+Math.min(innerWidth,r.right))/2,cy=(Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2,at=document.elementFromPoint(cx,cy);
+      if(!at||!(el===at||el.contains(at)))throw Error('目标被遮挡，请重新观察');
+    }
+  };
+  validateHit();
   globalThis.__dshWhaleShareKey=input.shareKey;
   globalThis.__dshWhaleFlight=input.callId;
   const active=()=>globalThis.__dshWhaleFlight===input.callId && globalThis.__dshWhaleShareKey===input.shareKey;
-  if(input.showCursor)globalThis.__dshWhaleCursor?.point(el,input.shareKey);
+  if(input.showCursor){
+    const cursor=globalThis.__dshWhaleCursor;
+    const before=el.getBoundingClientRect();
+    if(input.tabActive&&!document.hidden&&!input.reducedMotion&&typeof cursor?.arrive==='function'){
+      await cursor.arrive(el,input.shareKey);
+      if(!active()||location.href!==input.url||Date.now()>=input.deadline||Date.now()-s.observedAt>=15000)throw Error('目标已变化，请重新观察');
+      validateTarget();validateHit();
+      const after=el.getBoundingClientRect();
+      if(['x','y','width','height'].some(k=>Math.abs(after[k]-before[k])>=1))throw Error('目标位置已变化，请重新观察');
+    }else cursor?.point(el,input.shareKey);
+  }
+  if(!active()||!el.isConnected||location.href!==input.url||Date.now()>=input.deadline)throw Error('目标已变化，请重新观察');
   if(input.op==='follow'){
     if(!rec.href)throw Error('请选择链接');
-    if(!document.hidden&&input.showCursor)await new Promise(resolve=>setTimeout(resolve,160));
-    if(!active()||!el.isConnected||location.href!==input.url||Date.now()>=input.deadline)throw Error('目标已变化，请重新观察');
     return {navigate:rec.href};
   }
   const fireChanges=()=>{el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))};
