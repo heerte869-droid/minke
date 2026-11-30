@@ -132,11 +132,12 @@ test('real isolated headless Chrome: observe act verify and reject stale/protect
       return {start:tip(document.querySelector('[data-whale-ai-pointer]')),end:{x:r.left+r.width/2,y:r.top+r.height/2}};
     });
     const trajectory=page.evaluate(async () => {
-      const points=[],until=performance.now()+650;
+      const points=[],until=performance.now()+2500;
       while(performance.now()<until){
         await new Promise(requestAnimationFrame);
         const marker=document.querySelector('[data-whale-ai-pointer]');
         if(marker){const r=marker.getBoundingClientRect();points.push({x:r.left+r.width*88/1254,y:r.top+r.height*88/1254});}
+        if(document.querySelector('#message').dataset.arrivalError!==undefined&&points.length>2)break;
       }
       return points;
     });
@@ -182,6 +183,11 @@ test('real isolated headless Chrome: observe act verify and reject stale/protect
     await clickArrival('Arrival check','arrival-button',false);
     await clickArrival('Message','message',true);
     await clickArrival('Arrival check','arrival-button',false);
+    await page.evaluate(()=>{window.originalFrame=requestAnimationFrame;window.requestAnimationFrame=()=>0});
+    try {
+      await clickArrival('Message','message',false);
+      assert.equal(await page.locator('[data-whale-ai-pointer]').count(),1,'Busy renderer retains settled marker');
+    } finally {await page.evaluate(()=>{window.requestAnimationFrame=window.originalFrame;delete window.originalFrame});}
     await adapter.clearCursor();
     assert.equal(await page.locator('[data-whale-ai-pointer]').count(),0);
     assert.equal(await page.locator('#counter').innerText(), 'Count 1'); assert.ok(clicked.snapshot.tree.some(n => n.title === 'Count 1'));

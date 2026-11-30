@@ -84,4 +84,20 @@ test('extension: visible operation arrives before click, fast mode snaps, switch
     await page.waitForTimeout(500);
     assert.equal(await page.locator('[data-dsh-cursor]:visible').count(),1);
   }
+  // Simulate a stalled frame callback in this disposable page only. A
+  // visible operation still snaps to the intended point before input.
+  await page.evaluate(()=>{
+    const button=document.getElementById('b');
+    button.addEventListener('click',()=>{
+      const r=document.querySelector('[data-dsh-cursor]').getBoundingClientRect(),b=button.getBoundingClientRect();
+      window.slowFrameArrival=Math.hypot(r.x+r.width*88/1254-b.x-b.width/2,r.y+r.height*88/1254-b.y-b.height/2);
+    },{once:true});
+    window.originalFrame=requestAnimationFrame;
+    window.requestAnimationFrame=()=>0;
+  });
+  try {
+    assert.equal((await click('B',false)).result.dispatched,true);
+    assert.ok(await page.evaluate(()=>window.slowFrameArrival<=1),'Slow-frame fallback reaches actual target before dispatch');
+    assert.equal(await page.locator('[data-dsh-cursor]:visible').count(),1);
+  } finally {await page.evaluate(()=>{window.requestAnimationFrame=window.originalFrame;delete window.originalFrame});}
 });

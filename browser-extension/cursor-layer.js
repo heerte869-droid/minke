@@ -174,6 +174,11 @@
     return new Promise(resolve=>{
       let frame=0,timer=0,done=false;
       const valid=()=>serial===arrivalSerial&&visible()&&state?.key===key&&state.url===location.href&&host?.isConnected&&el.isConnected&&anchor===el&&position?.x===desired.x&&position?.y===desired.y;
+      const atTarget=()=>{
+        if(!valid())return false;
+        const r=host.getBoundingClientRect();
+        return Math.hypot(r.left-desired.x,r.top-desired.y)<=0.75;
+      };
       const finish=value=>{
         if(done)return;done=true;cancelAnimationFrame(frame);clearTimeout(timer);
         if(!value&&serial===arrivalSerial&&visible()&&host?.isConnected&&anchor===el){
@@ -184,14 +189,20 @@
       const visibilityChanged=()=>{if(!visible())finish(false)};
       const check=()=>{
         if(!valid()){finish(false);return}
-        const r=host.getBoundingClientRect();
-        if(Math.hypot(r.left-desired.x,r.top-desired.y)<=0.75){
-          frame=requestAnimationFrame(()=>finish(valid()));
+        if(atTarget()){
+          frame=requestAnimationFrame(()=>finish(atTarget()));
         }else frame=requestAnimationFrame(check);
       };
       document.addEventListener('visibilitychange',visibilityChanged);
       timer=setTimeout(()=>{
-        finish(false);
+        if(!valid()){finish(false);return}
+        // A busy visible renderer may miss several animation frames. End
+        // the transition BEFORE dispatch, retaining the same coordinate
+        // and marker; never hide it just because the frame clock was late.
+        cancelAnimationFrame(frame);css(host,{transition:'none'});
+        if(!atTarget()){finish(false);return}
+        frame=requestAnimationFrame(()=>finish(atTarget()));
+        timer=setTimeout(()=>finish(atTarget()),45);
       },300);
       frame=requestAnimationFrame(check);
     });
