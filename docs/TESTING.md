@@ -31,6 +31,10 @@ WHALE_TEST_VIDEO=/path/to/local-film.mp4 WHALE_FORM_ARTIFACTS=/path/to/results n
 
 `test/cursor-arrival.test.mjs` 检查真实 DOM 操作触发时的光标位置、无动画、目标变化与后台快速路径；`test/browser.test.mjs` 检查 CDP 输入前的实际指针位置。使用独立 Chrome 配置可运行 `node scripts/accept-extension-forms.mjs --motion-check` 验证实际扩展与 DSH 工具路径。
 
+### 连续操作与重绘（0.4.20）
+
+在独立 AI Desktop 上录制真实 macOS 计算器的内容区，清除、1、6、8、乘、3、等于七次操作均在光标到达后执行，显示结果 504。采集的 240 个真实完成帧均可见光标；六段移动均记录到中间位置，右侧与底部按键的尺寸变化也随移动连续过渡。Chrome 的清洁与陪伴模式分别验证 DOM 控件替换后光标仍留在最后操作位置；设置保存失败仍提供反馈，成功切换只显示已选控件。
+
 <a id="build"></a>
 ## 在 macOS 从源码构建
 

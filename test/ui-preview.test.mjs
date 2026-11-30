@@ -14,7 +14,7 @@ test('render real client with isolated config transport: layout, commands, keybo
   ${client}
   let state={status:'ready',writable:true,revision:1,value:{enabled:false,mode:'preserve',screenshots:false,overlayMode:'clean',cursorSize:28,cursorHoldMs:1800,reducedMotion:false,browserEndpoint:'',response:JSON.stringify({boot:'fixture-boot',status:{paused:true,nativeConnected:false,permissions:null,browserConnections:0}})}};
   const listeners=new Set();const history=[];function emit(){for(const fn of listeners)fn()}
-  const form={getSnapshot:()=>state,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},async mutate(ops,revision){if(revision!==state.revision)return false;history.push(ops);const value={...state.value};for(const op of ops)value[op.path[0]]=op.value;state={...state,value,revision:state.revision+1};emit();const command=ops.find(op=>op.path[0]==='command');if(command){const c=JSON.parse(command.value);setTimeout(()=>{const previous=JSON.parse(state.value.response);const status={...previous.status,nativeConnected:true,permissions:{accessibility:true,screenCapture:false},paused:c.op==='resume'?false:c.op==='pause'||c.op==='revoke'?true:previous.status.paused};state={...state,revision:state.revision+1,value:{...state.value,response:JSON.stringify({boot:'fixture-boot',ackNonce:c.nonce,outcome:'completed',status})}};emit()},30)}return true}};
+  const form={getSnapshot:()=>state,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)},async mutate(ops,revision){if(window.rejectNextSave){window.rejectNextSave=false;return false}if(revision!==state.revision)return false;history.push(ops);const value={...state.value};for(const op of ops)value[op.path[0]]=op.value;state={...state,value,revision:state.revision+1};emit();const command=ops.find(op=>op.path[0]==='command');if(command){const c=JSON.parse(command.value);setTimeout(()=>{const previous=JSON.parse(state.value.response);const status={...previous.status,nativeConnected:true,permissions:{accessibility:true,screenCapture:false},paused:c.op==='resume'?false:c.op==='pause'||c.op==='revoke'?true:previous.status.paused};state={...state,revision:state.revision+1,value:{...state.value,response:JSON.stringify({boot:'fixture-boot',ackNonce:c.nonce,outcome:'completed',status})}};emit()},30)}return true}};
   function useSnapshot(selector){return selector(React.useSyncExternalStore(form.subscribe,form.getSnapshot,form.getSnapshot))}
   const root=createRoot(document.getElementById('app'));const cleanups=[];
   const ctx={effect:fn=>{const result=fn();if(typeof result==='function')cleanups.push(result);return result},configForms:{get:()=>form,whileServed:(_ids,fn)=>fn()},slots:{inject:(_name,fn)=>fn(),register:(_spec,Component)=>{root.render(React.createElement(Component,{form,useSnapshot}));return()=>root.unmount()}}};
@@ -108,9 +108,19 @@ test('render real client with isolated config transport: layout, commands, keybo
     await page.getByText('极速',{exact:true}).click();
     await fastRadio.waitFor();assert.equal(await fastRadio.isChecked(),true);
     assert.equal(await page.evaluate(()=>window.__whaleHarness.getState().value.reducedMotion),true);
+    assert.equal(await page.locator('.wc-feedback').count(),0,'Selecting speed has no redundant success banner');
     await page.getByText('流畅',{exact:true}).click();
     assert.equal(await smoothRadio.isChecked(),true);
     assert.equal(await page.evaluate(()=>window.__whaleHarness.getState().value.reducedMotion),false);
+    assert.equal(await page.locator('.wc-feedback').count(),0,'Selecting smooth does not move the layout');
+    await page.evaluate(()=>{window.rejectNextSave=true});
+    await page.getByText('极速',{exact:true}).click();
+    await page.getByRole('alert').filter({hasText:'保存失败'}).waitFor();
+    assert.equal(await smoothRadio.isChecked(),true,'Rejected change keeps the committed mode');
+    await page.getByText('极速',{exact:true}).click();
+    assert.equal(await fastRadio.isChecked(),true);
+    assert.equal(await page.locator('.wc-feedback').count(),0,'Successful retry clears the error without a success notice');
+    await page.getByText('流畅',{exact:true}).click();
     assert.ok((await page.evaluate(()=>window.__whaleHarness.history)).every(ops=>ops.length===1&&ops[0].path[0]==='reducedMotion'),'Motion switch writes only the appearance preference');
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);

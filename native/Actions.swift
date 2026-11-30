@@ -29,23 +29,19 @@ extension NativeEngine {
         return CFEqual(hitWindow, window)
     }
     @discardableResult
-    private func presentCursor(point:CGPoint,phase:String,actionID:UUID,snapshot:SnapshotRecord,generation:UInt64,element:AXUIElement?=nil,awaitVisual:Bool=false,animated:Bool=true) throws -> [String:Any] {
+    private func presentCursor(point:CGPoint,phase:String,actionID:UUID,snapshot:SnapshotRecord,generation:UInt64,awaitVisual:Bool=false,animated:Bool=true) throws -> [String:Any] {
         let ticket=awaitVisual ? CursorArrivalTicket():nil
         let began=CACurrentMediaTime()
         DispatchQueue.main.async { [weak self] in
             if let ticket,!ticket.begin(){return}
             guard let self,let overlay=self.overlay else {ticket?.finish("not-visible");return}
-            let livePoint:(()->CGPoint?)?=element.map { control in
-                return {
-                    guard let win=ax(control,kAXWindowAttribute),CFGetTypeID(win)==AXUIElementGetTypeID(),
-                          CFEqual(win,snapshot.window),let r=axFrame(control),CursorVisibility.valid(r) else {return nil}
-                    return CGPoint(x:r.midX,y:r.midY)
-                }
-            }
-            overlay.show(point:point,state:phase,actionID:actionID,pid:snapshot.pid,bundle:snapshot.bundle,processStart:snapshot.processStart,windowID:snapshot.windowID,frame:snapshot.frame,livePoint:livePoint,hitBelongsToWindow:{ [weak self] at in self?.hitMatchesWindow(at, snapshot.window, snapshot.pid) ?? false },stillAllowed:{ [weak self] in
+            // This is a bounded visual lease, independent of the observation's
+            // input TTL. The worker still revalidates the actual input target.
+            let visibleUntil=millis()+15000
+            overlay.show(point:point,state:phase,actionID:actionID,pid:snapshot.pid,bundle:snapshot.bundle,processStart:snapshot.processStart,windowID:snapshot.windowID,frame:snapshot.frame,hitBelongsToWindow:{ [weak self] at in self?.hitMatchesWindow(at, snapshot.window, snapshot.pid) ?? false },stillAllowed:{ [weak self] in
                 guard let self else {return false}
                 guard ticket?.isCancelled != true else {return false}
-                let now=millis();guard now>=snapshot.at,now-snapshot.at<=15000 else {return false}
+                guard millis()<=visibleUntil else {return false}
                 do {try self.state.check(generation);return true} catch {return false}
             },animated:animated)
             if let ticket {overlay.awaitArrival(actionID:actionID,point:point,ticket:ticket)}
@@ -96,7 +92,7 @@ extension NativeEngine {
         let cursorActionID=UUID()
         defer { DispatchQueue.main.async { [weak self] in self?.overlay?.settle(actionID:cursorActionID) } }
         let awaitVisual=cursorMotionEnabled && action != "wait" && action != "press"
-        let arrival=try presentCursor(point:at,phase:["type","setValue","selectText"].contains(action) ? "typing" : action == "wait" ? "waiting" : action == "click" ? "click" : "moving",actionID:cursorActionID,snapshot:s,generation:generation,element:(p["x"]==nil && p["y"]==nil ? e?.element:nil),awaitVisual:awaitVisual,animated:cursorMotionEnabled && action != "press")
+        let arrival=try presentCursor(point:at,phase:["type","setValue","selectText"].contains(action) ? "typing" : action == "wait" ? "waiting" : action == "click" ? "click" : "moving",actionID:cursorActionID,snapshot:s,generation:generation,awaitVisual:awaitVisual,animated:cursorMotionEnabled && action != "press")
         if awaitVisual {_ = try revalidate(s,element:e)}
         let dispatchStart=state.dispatchCount
         do {

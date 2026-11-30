@@ -192,14 +192,15 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => { if (activeRequest.current?.id !== pending.nonce) return; activeRequest.current = null; setBusy(false); setPending(null); setFeedback({ error: true, text: '未收到宿主执行确认。不能视为成功；请重新检查连接。' }); }, 25_000);
         return () => clearTimeout(timer);
       }, [pending]);
-      async function save(ops, success = '设置已保存。', area = 'control') {
+      async function save(ops, area = 'control') {
         const request = begin('save'); if (!request) return;
         setFeedbackArea(area);
         try {
           const accepted = await form.mutate(ops, state.revision);
           if (!owns(request)) return;
           if (!accepted) throw new Error('not accepted');
-          setFeedback({ error: false, text: success, savedWhileRunning: running && ops.some(item => item.path[0] !== 'cursorVariant') });
+          // A committed control already shows its new value. Keep the layout
+          // still and reserve an inline message for failures or explicit commands.
         } catch {
           if (owns(request)) setFeedback({ error: true, text: '保存失败或设置已被其他窗口更改。已保留当前输入；请刷新状态后重试。' });
         } finally { finish(request); }
@@ -236,7 +237,7 @@ window.__ModuleLoader__.load({
           }
         }
         setFieldError(old=>({...old,endpoint:''}));
-        save([{ op: 'set', path: ['browserEndpoint'], value: next }], undefined, 'browser');
+        save([{ op: 'set', path: ['browserEndpoint'], value: next }], 'browser');
       }
       const controlState=status.controlState ?? (value.enabled===false?'stopped':status.paused===false?'running':status.pauseReason==='session-or-sleep'?'waiting_session':'paused');
       const running=Boolean(response.boot && ['running','standby'].includes(controlState));
@@ -263,12 +264,12 @@ window.__ModuleLoader__.load({
         h('div', { className: 'wc-row', key },
           h('label', { htmlFor: 'wc-' + key }, h('strong', null, title), detail && h('small', null, detail)),
           h('input', { id: 'wc-' + key, type: 'checkbox', checked: value[key] === true, disabled: locked,
-            onChange: e => save([{ op: 'set', path: [key], value: e.target.checked }], undefined, area) }));
+            onChange: e => save([{ op: 'set', path: [key], value: e.target.checked }], area) }));
       const heading = (title, action) => h('div', { className: 'wc-section-heading' }, h('h2', null, title), action);
       const disclosure = (label, body, cls = 'wc-advanced') => h('details', { className: 'wc-disclosure ' + cls, open: browserOnly && label==='浏览器调试连接' ? true : undefined },
         h('summary', null, label), body);
       const message = area => feedback && feedbackArea === area &&
-        h('div', { className: 'wc-feedback' + (feedback.error ? ' error' : ''), role: feedback.error ? 'alert' : 'status' }, feedback.savedWhileRunning && status.paused === true ? '设置已保存，电脑控制已暂停。' : feedback.text);
+        h('div', { className: 'wc-feedback' + (feedback.error ? ' error' : ''), role: feedback.error ? 'alert' : 'status' }, feedback.text);
       const permissionRow = ([key, title]) => {
         const granted = status.nativeConnected === true ? status.permissions?.[key] : undefined;
         return h('div', { className: 'wc-permission', key }, h('span', null, title),
@@ -279,7 +280,7 @@ window.__ModuleLoader__.load({
       };
       function commitSize(event) {
         const next = Number(event.currentTarget.value);
-        if (next !== (value.cursorSize ?? 28)) save([{ op: 'set', path: ['cursorSize'], value: next }], undefined, 'cursor');
+        if (next !== (value.cursorSize ?? 28)) save([{ op: 'set', path: ['cursorSize'], value: next }], 'cursor');
       }
       return h('main', { className: 'wc' + (value.reducedMotion ? ' reduced' : ''), 'aria-label': '电脑控制设置' },
         h('header', { className: 'wc-hero' },
@@ -308,7 +309,7 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'wc-variant-choices', role: 'radiogroup', 'aria-labelledby': 'wc-variant-name' },
                   [['mini','迷你'],['large','大号']].map(([key, label]) => h('label', { key },
                     h('input', { name: 'wc-variant', type: 'radio', value: key, checked: variant === key, disabled: locked,
-                      onChange: () => save([{ op:'set', path:['cursorVariant'], value:key }], '已切换鲸鱼娘版本。', 'cursor') }),
+                      onChange: () => save([{ op:'set', path:['cursorVariant'], value:key }], 'cursor') }),
                     h('span', null, label))))),
               h('div', null, h('div', { className: 'wc-size-head' }, h('label', { className: 'wc-field-label', htmlFor: 'wc-size' }, '整体大小'),
                 h('span', { className: 'wc-size-value', 'aria-hidden':true }, cursorSize + ' pt')),
@@ -322,19 +323,19 @@ window.__ModuleLoader__.load({
             h('div',{className:'wc-variant-choices',role:'radiogroup','aria-labelledby':'wc-motion-name','aria-describedby':'wc-motion-detail'},
               [['smooth','流畅'],['fast','极速']].map(([key,label])=>h('label',{key},
                 h('input',{name:'wc-motion',type:'radio',value:key,checked:(value.reducedMotion===true)===(key==='fast'),disabled:locked,
-                  onChange:()=>save([{op:'set',path:['reducedMotion'],value:key==='fast'}],undefined,'cursor')}),
+                  onChange:()=>save([{op:'set',path:['reducedMotion'],value:key==='fast'}],'cursor')}),
                 h('span',null,label))))),
           message('cursor'),
           disclosure('显示选项', h('div', null,
             h('div', { className: 'wc-row' }, h('label', { htmlFor:'wc-overlay' }, '显示方式'),
               h('select', { id:'wc-overlay', value:value.overlayMode ?? 'companion', disabled:locked,
-                onChange:e=>save([{op:'set',path:['overlayMode'],value:e.target.value}],undefined,'cursor') },
+                onChange:e=>save([{op:'set',path:['overlayMode'],value:e.target.value}],'cursor') },
                 h('option',{value:'clean'},'动作后收起'),h('option',{value:'companion'},'跟随操作目标'),h('option',{value:'hidden'},'隐藏'))),
             (value.overlayMode ?? 'companion') === 'clean' && h('div', { className:'wc-row' }, h('label',{htmlFor:'wc-hold'},'收起延迟（毫秒）'),
               h('input',{id:'wc-hold',type:'number',min:300,max:5000,step:1,value:cursorHold,disabled:locked,'aria-invalid':Boolean(fieldError.hold),
                 'aria-describedby':fieldError.hold?'wc-hold-error':undefined, onChange:e=>{setCursorHold(e.target.value);setFieldError(old=>({...old,hold:''}));},
                 onBlur:e=>{const n=Number(e.target.value);if(!Number.isInteger(n)||n<300||n>5000){setFieldError(old=>({...old,hold:'请输入 300–5000 之间的整数。'}));return;}
-                  if(n!==(value.cursorHoldMs??1800)) save([{op:'set',path:['cursorHoldMs'],value:n}],undefined,'cursor');}})),
+                  if(n!==(value.cursorHoldMs??1800)) save([{op:'set',path:['cursorHoldMs'],value:n}],'cursor');}})),
             fieldError.hold && (value.overlayMode ?? 'companion') === 'clean' && h('p',{id:'wc-hold-error',className:'wc-error',role:'alert'},fieldError.hold),
             !browserOnly && h('div',{className:'wc-row'},h('span',{className:'wc-status-label'},'后台可见性'),
               h('span',{className:'wc-status-text'},cursorReported?'支持在目标窗口显示':'尚未取得组件报告'))))),

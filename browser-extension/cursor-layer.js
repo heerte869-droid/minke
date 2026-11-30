@@ -5,7 +5,7 @@
   const bitmaps=new Map(), generations=new Map();
   let requested=null,state=null,host=null,canvas=null,tag=null,anchor=null,resize=null;
   let raf=0,tick=0,hideTimer=0,remaining=0,visibleSince=null,actionUntil=0,action=false;
-  let position=null,arrivalSerial=0;
+  let position=null,actionPoint=null,arrivalSerial=0;
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const css=(el,props)=>{for(const [k,v] of Object.entries(props))el.style.setProperty(k,v,'important')};
   const visible=()=>state?.active && !document.hidden;
@@ -19,7 +19,7 @@
     cancelAnimationFrame(raf);raf=0;
   }
   function clear(){
-    stopTimers();resize?.disconnect();resize=null;anchor=null;action=false;visibleSince=null;remaining=0;
+    stopTimers();resize?.disconnect();resize=null;anchor=null;actionPoint=null;action=false;visibleSince=null;remaining=0;
     window.removeEventListener('scroll',queue,true);window.removeEventListener('resize',queue);
     document.removeEventListener('fullscreenchange',fullscreen);document.removeEventListener('visibilitychange',onVisibility);
     window.removeEventListener('pagehide',clear);unmount();state=null;
@@ -77,10 +77,14 @@
     css(host,{display:'none'});
   }
   function render(move=false){
-    if(!state||!document.documentElement){conceal();return}
+    if(!state||state.url!==location.href||!document.documentElement){conceal();return}
     let box=rect(anchor),park=false;
-    if(!box)action=false;
-    if(state.mode==='companion' && (!box || (anchor?.tagName==='VIDEO'&&performance.now()>actionUntil) || !action)){
+    // A click can replace its own DOM node. Retain the last delivered
+    // viewport coordinate rather than letting that redraw move the pointer.
+    if(state.mode==='companion'&&anchor?.tagName==='VIDEO'&&performance.now()>actionUntil){action=false;actionPoint=null}
+    const at=action&&actionPoint;
+    if(at&&(at.x<0||at.y<0||at.x>=innerWidth||at.y>=innerHeight)){conceal();return}
+    if(state.mode==='companion'&&!at){
       const v=player();
       if(v){watchAnchor(v);box=rect(v);park=true}
       else if(!box||!action){
@@ -90,11 +94,11 @@
         watchAnchor(resting||null);box=rect(resting);park=true;
       }
     }
-    if(!box || (state.mode==='clean' && !action)){conceal();return}
+    if(!at&&(!box||state.mode==='clean')){conceal();return}
     mount();
     if(!canvas)return;
     const {size,hotspot}=state;
-    let x=box.left+box.w/2-size*hotspot,y=box.top+box.h/2-size*hotspot;
+    let x=(at?at.x:box.left+box.w/2)-size*hotspot,y=(at?at.y:box.top+box.h/2)-size*hotspot;
     if(park){
       x=Math.max(box.left+3,box.right-size-10);
       y=anchor?.tagName==='VIDEO'?Math.max(box.top+4,box.bottom-size-50):box.top+Math.max(0,(box.h-size)/2);
@@ -109,7 +113,7 @@
       if(before&&before!=='none'){
         const matrix=new DOMMatrixReadOnly(before);
         const distance=Math.hypot(x-matrix.m41,y-matrix.m42);
-        if(distance>=4)duration=park?Math.min(240,Math.max(140,120+distance*.24)):Math.min(205,Math.max(100,85+distance*.20));
+        if(distance>=4)duration=park?Math.min(240,Math.max(140,120+distance*.24)):Math.min(225,Math.max(115,95+distance*.25));
       }
       css(host,{left:'0px',top:'0px',transition:duration?'transform '+duration+'ms cubic-bezier(.333,0,.667,1)':'none',transform:to,display:'block'});
     }
@@ -157,21 +161,23 @@
   function point(el,key){
     if(!state||state.key!==key||state.url!==location.href)return;
     arrivalSerial++;
-    watchAnchor(el);action=true;actionUntil=performance.now()+950;
+    const box=rect(el);
+    actionPoint=box?{x:box.left+box.w/2,y:box.top+box.h/2}:null;
+    watchAnchor(el);action=!!actionPoint;actionUntil=performance.now()+950;
     remaining=state.hold;visibleSince=null;onVisibility();
   }
   async function arrive(el,key){
     point(el,key);
     // Background, hidden and speed modes do not wait for a frame clock.
-    if(!visible()||state?.reducedMotion||reduce.matches||!host?.isConnected||!position||anchor!==el)return false;
+    if(!visible()||state?.reducedMotion||reduce.matches||!actionPoint||!host?.isConnected||!position||anchor!==el)return false;
     const serial=arrivalSerial,desired={...position};
     return new Promise(resolve=>{
       let frame=0,timer=0,done=false;
-      const valid=()=>serial===arrivalSerial&&visible()&&state?.key===key&&state.url===location.href&&host?.isConnected&&anchor===el&&position?.x===desired.x&&position?.y===desired.y;
+      const valid=()=>serial===arrivalSerial&&visible()&&state?.key===key&&state.url===location.href&&host?.isConnected&&el.isConnected&&anchor===el&&position?.x===desired.x&&position?.y===desired.y;
       const finish=value=>{
         if(done)return;done=true;cancelAnimationFrame(frame);clearTimeout(timer);
         if(!value&&serial===arrivalSerial&&visible()&&host?.isConnected&&anchor===el){
-          css(host,{transition:'none'});host.getBoundingClientRect();
+          action=false;actionPoint=null;watchAnchor(null);conceal();
         }
         document.removeEventListener('visibilitychange',visibilityChanged);resolve(value);
       };
@@ -185,9 +191,8 @@
       };
       document.addEventListener('visibilitychange',visibilityChanged);
       timer=setTimeout(()=>{
-        if(valid()){css(host,{transition:'none'});host.getBoundingClientRect();finish(true)}
-        else finish(false);
-      },275);
+        finish(false);
+      },300);
       frame=requestAnimationFrame(check);
     });
   }

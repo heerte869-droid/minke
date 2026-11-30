@@ -23,8 +23,8 @@ test('extension: visible operation arrives before click, fast mode snaps, switch
     });
   });
   let epoch=1,call=0;
-  async function mode(reducedMotion,active=true){
-    await page.evaluate(async p=>window.__dshWhaleCursor.bind({...p,url:location.href}),{key:'fixture',epoch:epoch++,active,mode:'clean',variant:'large',size:64,hotspot:88/1254,hold:5000,data,reducedMotion});
+  async function mode(reducedMotion,active=true,displayMode='clean'){
+    await page.evaluate(async p=>window.__dshWhaleCursor.bind({...p,url:location.href}),{key:'fixture',epoch:epoch++,active,mode:displayMode,variant:'large',size:64,hotspot:88/1254,hold:5000,data,reducedMotion});
   }
   const args=async()=>page.evaluate(()=>({origin:location.origin,url:location.href,deadline:Date.now()+5000}));
   async function observe(){return page.evaluate(operate,{...(await args()),op:'observe'});}
@@ -69,4 +69,19 @@ test('extension: visible operation arrives before click, fast mode snaps, switch
   const background=await click('B',false,false);
   assert.equal(background.result.dispatched,true,'inactive task tab does not wait for motion');
   assert.ok(background.elapsed+45<smooth.elapsed,'Background operation retains the no-animation fast path');
+  for(const displayMode of ['clean','companion']){
+    await mode(false,true,displayMode);
+    await page.evaluate(()=>{
+      const button=document.getElementById('a');window.replaced=false;
+      button.addEventListener('click',()=>{button.replaceWith(button.cloneNode(true));window.replaced=true},{once:true});
+    });
+    assert.equal((await click('A',false)).result.dispatched,true);
+    assert.equal(await page.evaluate(()=>window.replaced),true);
+    // A real rerender removes the original observed control. The completed
+    // pointer must stay at its last click rather than disappearing or parking.
+    const points=await trace();assert.ok(points.length>3);
+    for(const p of points)assert.ok(Math.abs(p.x-100)<1&&Math.abs(p.y-120)<1);
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('[data-dsh-cursor]:visible').count(),1);
+  }
 });
