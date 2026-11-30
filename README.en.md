@@ -6,7 +6,9 @@ Computer use for DeepSeek Harness: operate macOS apps and Chrome pages with a vi
 
 [Download the DSH plugin](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/local-dsh-whale-computer-0.4.18.tgz) · [Chrome extension](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/DSH-Chrome-0.4.18.zip) · [中文](README.md)
 
-![Native macOS cursor motion, real captured frames](.github/media/native-motion-0418.gif)
+![DSH controls the macOS Calculator and opens a GitHub release in Chrome](.github/media/minke-in-action.gif)
+
+![Chrome form filtering demo, recorded from the real browser adapter](.github/media/chrome-form-0418.gif)
 
 [60fps native cursor comparison](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/Minke-native-motion-60fps.mp4) · [Chrome form demo](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/Minke-Chrome-form-60fps.mp4)
 

@@ -8,17 +8,17 @@
 
 ## 实机演示
 
-**Mac 原生光标 · 0.4.18**　[观看 60fps 原速对照](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/Minke-native-motion-60fps.mp4)
+**Mac 原生应用与 Chrome 实际任务** · 用计算器算出 168 × 3 = 504，再浏览 GitHub 发行页。
 
-![实际捕获旧版和新版原生光标在相同测试窗口中的运动帧](.github/media/native-motion-0418.gif)
+![DSH 在 macOS 计算器中算出 168 × 3 = 504，并在 Chrome 中展开 GitHub Release 资产列表](.github/media/minke-in-action.gif)
 
 **Chrome 网页操作 · 从三个住宿选项筛到一个**　[观看原速视频](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/Minke-Chrome-form-60fps.mp4)
 
 ![0.4.18 浏览器适配器在本地演示页选择条件并选中匹配的 Luma Harbor Hotel](.github/media/chrome-form-0418.gif)
 
-<details><summary>Mac 计算器与 Chrome 实际任务（早期版本录制）</summary>
+<details><summary>技术验收：原生光标帧率对照</summary>
 
-![DSH 在 macOS 计算器中算出 168 × 3 = 504，并在 Chrome 中展开 GitHub Release 资产列表](.github/media/minke-in-action.gif)
+[观看 0.4.18 原生光标原速对照（60fps MP4）](https://github.com/heerte869-droid/minke/releases/download/v0.4.18/Minke-native-motion-60fps.mp4) · [测试方法](docs/TESTING.md)
 
 </details>
 
