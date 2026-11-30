@@ -1,8 +1,8 @@
 <p align="center"><img src=".github/media/minke.png" alt="Minke 鲸鱼娘抱着箭头光标" width="96"></p>
 
-<h1 align="center">Minke</h1>
+<h1 align="center">Minke · DSH 电脑控制</h1>
 
-<p align="center">让 DeepSeek Harness 操作 Mac 应用和 Chrome 网页。用独立的鲸鱼娘光标，看见 AI 正在操作哪里。</p>
+<p align="center">给 DeepSeek Harness 一只独立的鼠标。操作 Mac 原生应用、Chrome 网页，用鲸鱼娘光标看清 AI 的操作落点。</p>
 
 <p align="center"><a href="https://github.com/heerte869-droid/minke/releases/download/v0.4.20/local-dsh-whale-computer-0.4.20.tgz"><strong>下载 DSH 插件</strong></a>　·　<a href="https://github.com/heerte869-droid/minke/releases/download/v0.4.20/DSH-Chrome-0.4.20.zip">下载 Chrome 扩展</a>　·　<a href="#install">安装方法</a>　·　<a href="https://github.com/heerte869-droid/minke/releases">所有版本</a>　·　<a href="README.en.md">English</a></p>
 
@@ -48,6 +48,6 @@ dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid
 
 [浏览器连接与权限](docs/EXTENSION.zh.md) · [工具接口](docs/API.md) · [从源码构建](docs/TESTING.md#build) · [MIT 许可](LICENSE) · [素材与第三方说明](THIRD_PARTY_NOTICES.md)
 
-欢迎在 [Issues](https://github.com/heerte869-droid/minke/issues) 分享实际使用任务和问题，也欢迎参与 [测试与贡献](CONTRIBUTING.md)。Minke 是独立社区插件，不是 DeepSeek 官方产品。
+如果 Minke 对你有用，欢迎点个 Star。实际使用任务和问题可以在 [Issues](https://github.com/heerte869-droid/minke/issues) 交流，也欢迎参与 [测试与贡献](CONTRIBUTING.md)。Minke 是独立社区插件，不是 DeepSeek 官方产品。
 
 This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.

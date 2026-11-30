@@ -1,6 +1,6 @@
 <p align="center"><img src=".github/media/minke.png" width="96" alt="Minke logo"></p>
 
-# Minke
+# Minke · DSH Computer Use
 
 Computer use for DeepSeek Harness: operate macOS apps and Chrome pages with a visible, independent whale-themed cursor.
 
@@ -25,5 +25,7 @@ dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid
 The prebuilt native helper targets Apple Silicon Macs (macOS 14+). Tested DSH releases: 0.2.2-rc.3, 0.2.2-rc.5, and 0.2.3-alpha.2. Chromium browser compatibility is checked on Windows and Linux; native desktop use on those platforms has not been tested.
 
 [Build and test](docs/TESTING.md#build) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
+
+If Minke is useful to you, consider starring the project. [Issues and feedback](https://github.com/heerte869-droid/minke/issues) are welcome.
 
 Independent community project, not affiliated with DeepSeek.
