@@ -221,7 +221,7 @@ window.__ModuleLoader__.load({
         catch {
           if (owns(request)) {
             finish(request); setPending(null);
-            setFeedback({ error: true, text: '命令未被设置服务接受，不能视为已执行。' });
+            setFeedback({ error: true, text: 'DSH 未接受命令。请检查插件管理中是否有加载失败的组件，再重试。' });
           }
         }
       }

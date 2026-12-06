@@ -157,6 +157,12 @@ test('render real client with isolated config transport: layout, commands, keybo
     await page.getByRole('button', { name: '停止操作', exact: true }).click();
     await page.getByText('已暂停并清除授权', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button',{name:'恢复操作',exact:true}).isEnabled(),true);
+    const beforeRejectedCheck=await page.evaluate(()=>window.__whaleHarness.history.length);
+    await page.evaluate(()=>{window.rejectNextSave=true});
+    await page.getByRole('button', { name: '检查权限', exact: true }).click();
+    await page.getByRole('alert').filter({hasText:'DSH 未接受命令。请检查插件管理中是否有加载失败的组件，再重试。'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__whaleHarness.history.length),beforeRejectedCheck,'Rejected command was not committed or replayed');
+    assert.equal(await page.getByRole('button',{name:'检查权限',exact:true}).isEnabled(),true,'User can retry after repairing the host configuration');
     await page.getByRole('button', { name: '检查权限', exact: true }).click();
     await page.getByText('权限状态已更新。', { exact: true }).waitFor();
     await page.getByText('浏览器调试连接',{exact:true}).click();

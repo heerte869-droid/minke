@@ -4,7 +4,7 @@
 
 <p align="center">给 DeepSeek Harness 一只独立的鼠标。操作 Mac 原生应用、Chrome 网页，用鲸鱼娘光标看清 AI 的操作落点。</p>
 
-<p align="center"><a href="https://github.com/heerte869-droid/minke/releases/download/v0.4.20/local-dsh-whale-computer-0.4.20.tgz"><strong>下载 DSH 插件</strong></a>　·　<a href="https://github.com/heerte869-droid/minke/releases/download/v0.4.20/DSH-Chrome-0.4.20.zip">下载 Chrome 扩展</a>　·　<a href="#install">安装方法</a>　·　<a href="https://github.com/heerte869-droid/minke/releases">所有版本</a>　·　<a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/heerte869-droid/minke/releases/download/v0.4.21/local-dsh-whale-computer-0.4.21.tgz"><strong>下载 DSH 插件</strong></a>　·　<a href="https://github.com/heerte869-droid/minke/releases/download/v0.4.21/DSH-Chrome-0.4.21.zip">下载 Chrome 扩展</a>　·　<a href="#install">安装方法</a>　·　<a href="https://github.com/heerte869-droid/minke/releases">所有版本</a>　·　<a href="README.en.md">English</a></p>
 
 ## 实机演示
 
@@ -27,7 +27,7 @@
 <a id="install"></a>
 ## 装进 DSH
 
-1. 下载 **[Minke 0.4.20 的 DSH 安装包（.tgz）](https://github.com/heerte869-droid/minke/releases/download/v0.4.20/local-dsh-whale-computer-0.4.20.tgz)**，无需解压。
+1. 下载 **[Minke 0.4.21 的 DSH 安装包（.tgz）](https://github.com/heerte869-droid/minke/releases/download/v0.4.21/local-dsh-whale-computer-0.4.21.tgz)**，无需解压。
 2. 打开 DSH 左侧的 **插件 → 添加插件**，粘贴该文件的完整路径，点 **安装**。访达中选中文件后按 `⌥⌘C` 可复制路径。
 3. 需要操作 Chrome 时，在 DSH 的 **设置 → 电脑控制 → 安装 Chrome 扩展** 中取得扩展目录，也可以解压上方的 Chrome 扩展下载包。在 `chrome://extensions` 开启开发者模式，点 **加载已解压的扩展程序**，选择含 `manifest.json` 的目录。
 
@@ -36,7 +36,7 @@ Minke 是独立的电脑控制提供方。如果当前 DSH profile 已启用其�
 使用 DSH CLI 的 Web profile 也可直接安装预构建包：
 
 ```bash
-dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid/minke/releases/download/v0.4.20/local-dsh-whale-computer-0.4.20.tgz
+dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid/minke/releases/download/v0.4.21/local-dsh-whale-computer-0.4.21.tgz
 ```
 
 <details>
@@ -46,7 +46,7 @@ dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid
 
 </details>
 
-适用 Apple Silicon Mac、macOS 14+、DSH 0.2.2-rc.3、0.2.2-rc.5、0.2.3-alpha.2；Chrome 扩展需要 Chrome 118+。Windows / Linux 已通过 Chromium 适配自动化检查，尚未在这两个系统的 DSH 桌面端实测。
+适用 Apple Silicon Mac、macOS 14+、DSH 0.2.2-rc.3、0.2.2-rc.5、0.2.3-alpha.2／.3／.4；Chrome 扩展需要 Chrome 118+。Windows / Linux 已通过 Chromium 适配自动化检查，尚未在这两个系统的 DSH 桌面端实测。
 
 [浏览器连接与权限](docs/EXTENSION.zh.md) · [工具接口](docs/API.md) · [从源码构建](docs/TESTING.md#build) · [MIT 许可](LICENSE) · [素材与第三方说明](THIRD_PARTY_NOTICES.md)
 

@@ -4,7 +4,7 @@
 
 Computer use for DeepSeek Harness: operate macOS apps and Chrome pages with a visible, independent whale-themed cursor.
 
-[Download the DSH plugin](https://github.com/heerte869-droid/minke/releases/download/v0.4.20/local-dsh-whale-computer-0.4.20.tgz) · [Chrome extension](https://github.com/heerte869-droid/minke/releases/download/v0.4.20/DSH-Chrome-0.4.20.zip) · [中文](README.md)
+[Download the DSH plugin](https://github.com/heerte869-droid/minke/releases/download/v0.4.21/local-dsh-whale-computer-0.4.21.tgz) · [Chrome extension](https://github.com/heerte869-droid/minke/releases/download/v0.4.21/DSH-Chrome-0.4.21.zip) · [中文](README.md)
 
 ![Minke uses the macOS Calculator to calculate 168 × 3 and filters hotel options on a local Chrome demo page](.github/media/minke-in-action-0420.gif)
 
@@ -21,10 +21,10 @@ Minke is an independent computer-use provider. Disable another active Computer U
 For the DSH CLI's web profile, install the prebuilt bundle directly:
 
 ```bash
-dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid/minke/releases/download/v0.4.20/local-dsh-whale-computer-0.4.20.tgz
+dsh plugin --profile web add --ignore-scripts https://github.com/heerte869-droid/minke/releases/download/v0.4.21/local-dsh-whale-computer-0.4.21.tgz
 ```
 
-The prebuilt native helper targets Apple Silicon Macs (macOS 14+). Tested DSH releases: 0.2.2-rc.3, 0.2.2-rc.5, and 0.2.3-alpha.2. Chromium browser compatibility is checked on Windows and Linux; native desktop use on those platforms has not been tested.
+The prebuilt native helper targets Apple Silicon Macs (macOS 14+). Tested DSH releases: 0.2.2-rc.3, 0.2.2-rc.5, and 0.2.3-alpha.2, .3 and .4. Chromium browser compatibility is checked on Windows and Linux; native desktop use on those platforms has not been tested.
 
 [Build and test](docs/TESTING.md#build) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
 
